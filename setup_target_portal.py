@@ -36,7 +36,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 CLIENT_MODAL = "//div[contains(@class,'add-client-modal')][contains(@class,'ant-modal-wrap')]"
 DROPDOWN_OPTION = (
-    "//div[contains(@class,'ant-select-dropdown') and not(contains(@class,'ant-select-dropdown-hidden'))]"
+    "//div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select-dropdown ') and not(contains(@class,'ant-select-dropdown-hidden'))]"
     "//div[contains(@class,'ant-select-item-option')]"
 )
 
@@ -106,7 +106,7 @@ def create_client(driver, client, language):
     driver.find_element(By.XPATH, f"{CLIENT_MODAL}//input[@name='name']").send_keys(client)
 
     select = driver.find_element(
-        By.XPATH, f"{CLIENT_MODAL}//div[contains(@class,'ant-select')][.//span[normalize-space()='Select Language']]"
+        By.XPATH, f"{CLIENT_MODAL}//div[contains(@class,'ant-select')][.//*[self::span or self::div][normalize-space()='Select Language']]"
     )
     select.find_element(By.CSS_SELECTOR, ".ant-select-selector").click()  # antd needs a real mousedown
     time.sleep(1)

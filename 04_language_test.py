@@ -125,7 +125,7 @@ CONTEXT = {"org": None}
 PORTAL = {"id": None, "url": None}
 
 MODAL = "//div[contains(@class,'add-client-modal')][contains(@class,'ant-modal-wrap')]"
-OPEN_DROPDOWN = ("//div[contains(@class,'ant-select-dropdown') and "
+OPEN_DROPDOWN = ("//div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select-dropdown ') and "
                  "not(contains(@class,'ant-select-dropdown-hidden'))]")
 
 
@@ -204,21 +204,44 @@ def _select_container(driver, xpath, timeout=30):
 def _open_select(driver, xpath):
     """Open the antd Select at `xpath` and return its container element."""
     container = _select_container(driver, xpath)
-    container.find_element(By.CSS_SELECTOR, ".ant-select-selector").click()
+    container.find_element(By.CSS_SELECTOR, ".ant-select-selector, .ant-select-content").click()
     _wait(driver).until(EC.presence_of_element_located((By.XPATH, OPEN_DROPDOWN)))
     time.sleep(1)
     return container
 
 
 def _dropdown_options(driver):
-    """Labels currently listed in the open dropdown, in render order."""
-    return [
-        element.text.strip()
-        for element in driver.find_elements(
-            By.XPATH, f"{OPEN_DROPDOWN}//div[contains(@class,'ant-select-item-option-content')]"
-        )
-        if element.text.strip()
-    ]
+    """Every label in the open dropdown, in render order.
+
+    antd virtualizes the list (antd 6 keeps only the ~8 rows in view in the DOM),
+    so the list holder is scrolled to the bottom step by step and the labels are
+    collected as they appear.
+    """
+    content = f"{OPEN_DROPDOWN}//div[contains(@class,'ant-select-item-option-content')]"
+    holder_xpath = (f"{OPEN_DROPDOWN}//div[contains(@class,'ant-select-dropdown-list-holder')"
+                    " or contains(@class,'rc-virtual-list-holder')]")
+    labels = []
+
+    def collect():
+        for element in driver.find_elements(By.XPATH, content):
+            text = element.text.strip()
+            if text and text not in labels:
+                labels.append(text)
+
+    collect()
+    holders = driver.find_elements(By.XPATH, holder_xpath)
+    if holders:
+        holder = holders[0]
+        driver.execute_script("arguments[0].scrollTop = 0;", holder)
+        for _ in range(40):
+            before = driver.execute_script("return arguments[0].scrollTop;", holder)
+            driver.execute_script("arguments[0].scrollTop += 150;", holder)
+            time.sleep(0.3)
+            collect()
+            if driver.execute_script("return arguments[0].scrollTop;", holder) == before:
+                break
+        driver.execute_script("arguments[0].scrollTop = 0;", holder)
+    return labels
 
 
 def _dropdown_empty_text(driver):
@@ -279,7 +302,7 @@ def _selected_tags(driver, xpath):
 def _search_in_select(driver, xpath, term):
     """Type into an OPEN select's search box to filter its options."""
     container = _select_container(driver, xpath)
-    container.find_element(By.CSS_SELECTOR, "input.ant-select-selection-search-input").send_keys(term)
+    container.find_element(By.CSS_SELECTOR, "input.ant-select-selection-search-input, input.ant-select-input").send_keys(term)
     time.sleep(1.5)
 
 
@@ -290,7 +313,7 @@ def _pick_antd_option(driver, placeholder, wanted=None, scope=""):
     client modal and on the full-page branding form.
     """
     xpath = (f"{scope}//div[contains(@class,'ant-select')]"
-             f"[.//span[normalize-space()='{placeholder}']]")
+             f"[.//*[self::span or self::div][normalize-space()='{placeholder}']]")
     _open_select(driver, xpath)
     if wanted:
         _choose_option(driver, wanted)
@@ -509,7 +532,7 @@ def test_03_client_language_dropdown_lists_every_language(driver):
     """C886 - the client Language dropdown offers the full DefaultLanguages set."""
     _open_add_client_modal(driver)
     _open_select(driver, f"{MODAL}//div[contains(@class,'ant-select')]"
-                         f"[.//span[normalize-space()='Select Language']]")
+                         f"[.//*[self::span or self::div][normalize-space()='Select Language']]")
     options = _dropdown_options(driver)
     _close_dropdown(driver)
 
@@ -525,7 +548,7 @@ def test_04_client_language_is_required(driver):
     """C887 - saving without a language is blocked with an inline error."""
     _open_add_client_modal(driver)
     name_field = _client_name_input(driver)
-    name_field.clear()
+    name_field.send_keys(Keys.CONTROL, "a"); name_field.send_keys(Keys.DELETE)  # clear() bypasses Formik state
     name_field.send_keys(f"{CLIENT_NAME} validation")
 
     save = _wait(driver).until(EC.element_to_be_clickable(
@@ -553,7 +576,7 @@ def test_05_create_client_with_non_english_default(driver):
     assert "portal" in note and "admin" in note, f"Scope note missing or reworded: {note!r}"
 
     name_field = _client_name_input(driver)
-    name_field.clear()
+    name_field.send_keys(Keys.CONTROL, "a"); name_field.send_keys(Keys.DELETE)  # clear() bypasses Formik state
     name_field.send_keys(CLIENT_NAME)
     chosen = _pick_antd_option(driver, "Select Language", DEFAULT_LANGUAGE, scope=MODAL)
     assert chosen == DEFAULT_LANGUAGE

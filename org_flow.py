@@ -28,7 +28,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 
 import locators as L
 
-DROPDOWN = ("//div[contains(@class,'ant-select-dropdown') and "
+DROPDOWN = ("//div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select-dropdown ') and "
             "not(contains(@class,'ant-select-dropdown-hidden'))]")
 DROPDOWN_OPTION = f"{DROPDOWN}//div[contains(@class,'ant-select-item-option')]"
 
@@ -155,11 +155,11 @@ def pick_branding_option(driver, label, wanted=None, timeout=30):
     driver.execute_script("arguments[0].scrollIntoView({block:'center'});", select)
     time.sleep(1)
     # antd opens on a real mousedown against the selector; a JS click does nothing.
-    select.find_element(By.CSS_SELECTOR, ".ant-select-selector").click()
+    select.find_element(By.CSS_SELECTOR, ".ant-select-selector, .ant-select-content").click()
     time.sleep(1)
 
     if wanted:
-        select.find_element(By.CSS_SELECTOR, "input.ant-select-selection-search-input").send_keys(wanted)
+        select.find_element(By.CSS_SELECTOR, "input.ant-select-selection-search-input, input.ant-select-input").send_keys(wanted)
         try:
             option = wait.until(EC.presence_of_element_located(
                 (By.XPATH, f"{DROPDOWN_OPTION}[normalize-space()='{wanted}']")

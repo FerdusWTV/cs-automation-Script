@@ -241,8 +241,12 @@ def test_02_resolve_target_organization(driver, wait, config):
     STATE["org_id"] = owner["organizationId"]
     # On prod the owning org must be one of ALLOWED_ORGS_PROD; its name is
     # resolved from that list because a list opened by id shows no name.
+    # Off prod, the name comes from TARGET_ORG / KOLLECTIVE_ORG (id-checked);
+    # without it the 'View Portals' links carry a blank organizationName.
     org_name = (embed.allowed_org_name_for_id(driver, wait, config, STATE["org_id"])
-                if org_flow.ALLOWED_ORGS else None)
+                if org_flow.ALLOWED_ORGS else
+                embed.org_name_for_id(driver, wait, config, STATE["org_id"],
+                                      [config.get("target_org"), config.get("kollective_org")]))
     STATE["org"] = embed.open_client_list(driver, wait, config, STATE["org_id"], org_name)
     print(f"✅ Target portal {portal_id} belongs to org '{STATE['org']}' ({STATE['org_id']})")
 
@@ -903,9 +907,14 @@ def test_40_copy_embed_code(driver, wait, embed_modal):
         )
     assert "copied" in text.lower(), f"Copy reported a failure: {text}"
 
+    # readText() also stays pending (rather than rejecting) on an unfocused
+    # window, so give up after 5 s instead of hitting the script timeout.
     clipboard = driver.execute_async_script(
         "const done = arguments[0];"
-        "navigator.clipboard.readText().then(done).catch(() => done(null));"
+        "const t = setTimeout(() => done(null), 5000);"
+        "navigator.clipboard.readText()"
+        ".then(v => { clearTimeout(t); done(v); })"
+        ".catch(() => { clearTimeout(t); done(null); });"
     )
     if clipboard is None:
         pytest.skip("The browser refused clipboard read access — toast verified, contents not.")

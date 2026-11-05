@@ -329,6 +329,23 @@ def resolve_portal_org(driver, wait, config, portal_id):
     }
 
 
+def org_name_for_id(driver, wait, config, organization_id, candidates):
+    """The first of `candidates` whose organization id is `organization_id`, or None.
+
+    A client list opened by id shows no org name (the page takes it from the
+    organizationName query parameter), so each candidate is opened via the
+    Organizations search and its id compared.
+    """
+    for name in dict.fromkeys(c for c in candidates if c):
+        try:
+            open_organization(driver, wait, config, name)
+            if query_params(driver).get("organizationId") == organization_id:
+                return name
+        except AssertionError:
+            continue  # not on this environment's org list
+    return None
+
+
 def allowed_org_name_for_id(driver, wait, config, organization_id):
     """The allowlisted organization whose id is `organization_id`.
 
@@ -337,13 +354,9 @@ def allowed_org_name_for_id(driver, wait, config, organization_id):
     allowed org is opened via the Organizations search and its id compared.
     Raises when none of them matches - i.e. the portal sits in a foreign org.
     """
-    for name in org_flow.ALLOWED_ORGS:
-        try:
-            open_organization(driver, wait, config, name)
-            if query_params(driver).get("organizationId") == organization_id:
-                return name
-        except AssertionError:
-            continue  # not on this environment's org list
+    name = org_name_for_id(driver, wait, config, organization_id, org_flow.ALLOWED_ORGS)
+    if name:
+        return name
     raise AssertionError(
         f"Organization {organization_id} is not one of the allowed organizations "
         f"{org_flow.ALLOWED_ORGS} (ALLOWED_ORGS_PROD in .env)."
@@ -490,8 +503,33 @@ def webcast_type_options(driver, wait):
 
 
 def selected_webcast_type(driver, wait):
-    """The type the session is currently set to."""
-    return ui.find(wait, L.WEBCAST_TYPE_SELECTED).get_attribute("title")
+    """The type the session is currently set to, or '' when none is selected.
+
+    With no value antd shows only a placeholder, so there is no titled element;
+    waiting for one would time out instead of reporting the empty type.
+    """
+    field = ui.find(wait, L.WEBCAST_TYPE_INPUT)
+    found = driver.find_elements(By.XPATH, L.WEBCAST_TYPE_SELECTED)
+    titled = [t for t in (el.get_attribute("title") for el in found) if t]
+    if titled:
+        return titled[0]
+
+    # No titled node: fall back to the rendered value text (minus the
+    # placeholder), and dump the Select so an empty result can be diagnosed.
+    roots = field.find_elements(
+        By.XPATH, "./ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]"
+    )
+    if not roots:
+        return ""
+    root = roots[0]
+    placeholder = " ".join(
+        p.text.strip() for p in root.find_elements(By.XPATH, ".//*[contains(@class,'ant-select-placeholder')]")
+    )
+    text = (root.text or "").strip()
+    if text and text != placeholder:
+        return text
+    print(f"  [debug] webcastType Select DOM: {root.get_attribute('outerHTML')[:1500]}")
+    return ""
 
 
 def open_embed_modal(driver, wait, row):
@@ -503,9 +541,18 @@ def open_embed_modal(driver, wait, row):
     ui.find(wait, L.EMBED_SNIPPET_TEXTAREA)
 
 
-def close_embed_modal(driver, wait):
+def close_embed_modal(driver, wait, timeout=10):
+    """Close the modal and wait until it has left the DOM.
+
+    The modal uses destroyOnHidden, which only unmounts after the close
+    animation; reopening sooner (antd 6 animates longer) brings back the old
+    instance with its config, and the old copy also matches EMBED_MODAL.
+    """
     ui.click(driver, wait, L.EMBED_CLOSE_BTN)
-    time.sleep(0.5)
+    WebDriverWait(driver, timeout).until(
+        lambda d: not d.find_elements(By.XPATH, L.EMBED_CONFIG_PANEL)
+    )
+    time.sleep(0.3)
 
 
 # ==========================================================================

@@ -204,6 +204,10 @@ def config(request):
         # Kollective enabled (KOLLECTIVE_ORG). Unset = TARGET_PORTAL. Reached
         # with the admin account, since the org account is confined to its org.
         "kollective_org": env("KOLLECTIVE_ORG"),
+        # Org that owns TARGET_PORTAL (TARGET_ORG / TARGET_ORG_PROD). Only its
+        # name is used: a client list opened by id shows no org name, and the
+        # 'View Portals' links copy organizationName from the URL.
+        "target_org": env("TARGET_ORG"),
         "kollective_client": env("KOLLECTIVE_CLIENT"),
         "kollective_portal": env("KOLLECTIVE_PORTAL"),
         "kollective_account": {

@@ -124,17 +124,17 @@ def _pick_antd_option(driver, placeholder, wanted=None, contains=False):
     container = wait.until(EC.presence_of_element_located((
         By.XPATH,
         f"{MODAL}//div[contains(@class,'ant-select')]"
-        f"[.//span[normalize-space()='{placeholder}']]",
+        f"[.//*[self::span or self::div][normalize-space()='{placeholder}']]",
     )))
     driver.execute_script("arguments[0].scrollIntoView({block:'center'});", container)
     time.sleep(1)
 
     # antd opens its dropdown on a real mousedown against `.ant-select-selector` -
     # a JS .click() on the wrapper does nothing here.
-    container.find_element(By.CSS_SELECTOR, ".ant-select-selector").click()
+    container.find_element(By.CSS_SELECTOR, ".ant-select-selector, .ant-select-content").click()
     time.sleep(1)
 
-    dropdown = ("//div[contains(@class,'ant-select-dropdown') and "
+    dropdown = ("//div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select-dropdown ') and "
                 "not(contains(@class,'ant-select-dropdown-hidden'))]")
     item = f"{dropdown}//div[contains(@class,'ant-select-item-option')]"
     if wanted and contains:

@@ -96,11 +96,16 @@ LAYOUT_SAVE_BTN = "//button[normalize-space()='Save']"
 # --------------------------------------------------------------------------
 # antd Select: typing into it and saving does NOT commit (antd discards
 # unconfirmed search text). The option must be clicked from the open dropdown.
-WEBCAST_TYPE_SELECTOR = "//input[@id='webcastType']/ancestor::div[contains(@class,'ant-select-selector')][1]"
+WEBCAST_TYPE_SELECTOR = "//input[@id='webcastType']/ancestor::div[contains(@class,'ant-select-selector') or contains(@class,'ant-select-content')][1]"
 # The combobox input itself. antd opens the dropdown on ARROW_DOWN here, which
 # is the one way in that a floating toast cannot intercept.
 WEBCAST_TYPE_INPUT = "//input[@id='webcastType']"
-WEBCAST_TYPE_SELECTED = "//span[contains(@class,'ant-select-selection-item')]"
+# antd 5 keeps the value in span.ant-select-selection-item; antd 6 (admin since
+# 6ecb7781) puts it as the title of the .ant-select-content box itself.
+WEBCAST_TYPE_SELECTED = (
+    "//input[@id='webcastType']/ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]"
+    "//*[contains(@class,'ant-select-selection-item') or contains(@class,'ant-select-content')][@title]"
+)
 
 
 def webcast_type_option(label):
@@ -114,12 +119,15 @@ def webcast_type_option(label):
 # Sessions use CustomEventLanguageECDN.js, which offers 'Kollective' only when
 # GET /session/{id}/kollective says the session's organization has it enabled
 # (Organization -> Edit -> 'Enable Kollective'); otherwise just 'None'.
-ECDN_SELECTOR = "//input[@id='eCDN']/ancestor::div[contains(@class,'ant-select-selector')][1]"
-ECDN_SELECTED = f"{ECDN_SELECTOR}//span[contains(@class,'ant-select-selection-item')]"
+ECDN_SELECTOR = "//input[@id='eCDN']/ancestor::div[contains(@class,'ant-select-selector') or contains(@class,'ant-select-content')][1]"
+ECDN_SELECTED = (
+    "//input[@id='eCDN']/ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]"
+    "//*[contains(@class,'ant-select-selection-item') or contains(@class,'ant-select-content')][@title]"
+)
 # Exact class token: a bare contains() also matches the inner
 # 'ant-select-item-option-content' div, double-counting every option.
 ECDN_OPEN_OPTIONS = (
-    "//div[contains(@class,'ant-select-dropdown')"
+    "//div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select-dropdown ')"
     " and not(contains(@class,'ant-select-dropdown-hidden'))]"
     "//div[contains(concat(' ', @class, ' '), ' ant-select-item-option ')]"
 )
@@ -191,12 +199,18 @@ def upload_more(gallery_label):
 
 def status_dropdown(state):
     """The Preview/Live status dropdown, currently showing `state` ('Preview'/'Live')."""
-    return f"//span[@title='{state}']"
+    # antd 5: span.ant-select-selection-item[@title]; antd 6: div.ant-select-content[@title].
+    return (f"//*[(self::span and contains(@class,'ant-select-selection-item'))"
+            f" or (self::div and contains(@class,'ant-select-content'))][@title='{state}']")
 
 
 def status_option(state):
-    """The Preview/Live option inside the open status dropdown."""
-    return f"//div[contains(text(),'{state}')]"
+    """The Preview/Live option inside the open status dropdown.
+
+    Matched on the real option row: antd 6 also renders an invisible 0x0
+    role=option listbox for screen readers, which a bare text match hits first.
+    """
+    return select_option(state)
 
 
 # --------------------------------------------------------------------------
@@ -292,7 +306,7 @@ CLIENT_NAME_INPUT = "//div[contains(@class,'ant-modal')]//input[@name='name']"
 # through its label rather than through the field itself.
 CLIENT_LANGUAGE_SELECTOR = (
     "//div[contains(@class,'ant-modal')]//label[normalize-space()='Language']"
-    "/following::div[contains(@class,'ant-select-selector')][1]"
+    "/following::div[contains(@class,'ant-select-selector') or contains(@class,'ant-select-content')][1]"
 )
 # The switch is a plain <input type=checkbox> inside ConnectStudioSwitchButton,
 # visually replaced by a .slider span — so the input itself is not clickable.
@@ -357,6 +371,8 @@ def manage_tab(label):
 # titled 'Embed Code' while the source in the repo still says 'Embed Session',
 # so the heading is the one part of this modal that has already moved once.
 EMBED_MODAL = "//div[contains(@class,'ant-modal')][.//div[contains(@class,'embed-config')]]"
+# The config panel itself; gone from the DOM once the modal has fully closed.
+EMBED_CONFIG_PANEL = "//div[contains(@class,'ant-modal')]//div[contains(@class,'embed-config')]"
 EMBED_MODAL_TITLE = f"{EMBED_MODAL}//div[contains(@class,'ant-modal-title')]//div[contains(@class,'con-title')]"
 EMBED_SESSION_NAME = f"{EMBED_MODAL}//strong"
 # Read-only <textarea> holding the generated snippet. Its text is the single
@@ -403,7 +419,7 @@ def embed_size_unit_selector(label):
     """The px/% unit select beside the 'Width' or 'Height' input."""
     return (
         f"{EMBED_MODAL}//label[normalize-space()='{label}']"
-        "/following::div[contains(@class,'ant-select-selector')][1]"
+        "/following::div[contains(@class,'ant-select-selector') or contains(@class,'ant-select-content')][1]"
     )
 
 
@@ -432,7 +448,7 @@ def select_option(title):
     opened first — so setting the Height unit would silently re-set the Width one.
     """
     return (
-        "//div[contains(@class,'ant-select-dropdown')"
+        "//div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select-dropdown ')"
         " and not(contains(@class,'ant-select-dropdown-hidden'))]"
         f"//div[contains(@class,'ant-select-item-option')][@title='{title}']"
     )
