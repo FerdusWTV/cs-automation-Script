@@ -33,6 +33,13 @@ deactivate
 
 ## 2. Commands
 
+> **Every run is reported to TestRail automatically.** When a run covers TestRail cases,
+> pytest ends by creating a TestRail run (one per suite) and writing an HTML + Markdown
+> report to `testrail_reports/`; the console prints both. Name the run with
+> `--testrail-name "..."`; use `--no-testrail` only for local debugging. The
+> `testrail_upload.py` lines below are only needed to publish an old results file by hand.
+> Details: [TESTRAIL_REPORTING.md](TESTRAIL_REPORTING.md).
+
 ```powershell
 # Move into the test folder first (required for --env to be recognized)
 cd PyTestBasics
@@ -85,6 +92,54 @@ python testrail_upload.py language_results.json --name "Language - dev - automat
 # (Re)create the Language test cases in TestRail - --dry-run prints and sends nothing
 ..\venv\Scripts\python testrail_language_cases.py --dry-run          # suite 7, Admin Panel
 ..\venv\Scripts\python testrail_portal_language_cases.py --dry-run   # suite 8, Portal Panel
+```
+
+```powershell
+# Registration in every portal language (portal side, TestRail suite 8 / section 309).
+# Guards the bug where /en validated the default language's fields. Needs in .env
+# (prod reads the *_PROD names):
+#   REG_PORTAL_URL=https://<portal-host>/<portalID>   (no locale segment)
+#   REG_LANGUAGES=es,en          (FIRST = portal default language)
+#   REG_EMAIL=qa+reg-{id}@yourdomain.com
+# !! Each passing run registers one real attendee per language.
+..\venv\Scripts\pytest -v 07_registration_language_test.py --env=dev --testrail-out=registration_language_results.json --html=report_registration_language.html --self-contained-html
+python testrail_upload.py registration_language_results.json --suite-id 8 --name "Registration languages - dev - automated"
+
+# (Re)create its TestRail cases (C1254-C1265) - --dry-run prints and sends nothing
+..\venv\Scripts\python testrail_registration_language_cases.py --dry-run
+```
+
+```powershell
+# Registration feature suite: portal level + session level (TestRail suite 8,
+# sections 128/129/324/325). Defects: REGISTRATION_DEFECTS.md. Uses REG_PORTAL_URL,
+# REG_LANGUAGES and REG_EMAIL from above, plus (all optional, missing ones skip their tests):
+#   REG_NUMBER_FIELD=<inputName of a required number field>
+#   REG_OPTIONAL_NUMBER_FIELD=<inputName of an optional number field>
+#   SESSION_REG_URL=https://<portal-host>/<portalID>/session/<sessionId>  (SESSION-mode portal,
+#                                         EMAIL_ONLY session that requires registration)
+#   SESSION_REG_LANG=en
+# !! A passing run registers ~5 real attendees.
+..\venv\Scripts\pytest -v 08_registration_test.py --env=dev --testrail-out=registration_results.json --html=report_registration.html --self-contained-html
+python testrail_upload.py registration_results.json --suite-id 8 --name "Registration - dev - automated"
+
+# (Re)create its TestRail cases (C1364-C1390) - --dry-run prints and sends nothing
+..\venv\Scripts\python testrail_registration_cases.py --dry-run
+
+# Re-check the defect claims against the portal's own yup (needs node + portal node_modules)
+node verify_registration_rules.js
+```
+
+```powershell
+# ADMIN Registration Access suite (TestRail suite 7, C1266-C1363): the Registration tab and
+# field builder, Live Registration, the portal/session registration-level switch and the
+# session Registration Access tab. DEV ONLY (skips on prod). Builds its own two portals and
+# one session, deletes them at the end (REG_KEEP_PORTALS=1 keeps them). Optional: REG_CLIENT.
+# Defects: ADMIN_REGISTRATION_DEFECTS.md.
+# The TestRail run + report are created automatically at the end (see TESTRAIL_REPORTING.md).
+$env:HEADLESS="1"; ..\venv\Scripts\pytest -v 09_admin_registration_test.py --env=dev --testrail-name "Registration Access (admin) - dev - automated" --html=report_admin_registration.html --self-contained-html
+
+# (Re)sync its TestRail cases (run from the repo root)
+.\venv\Scripts\python cs-testcase\sync_admin_updates.py --cases registration_admin_cases --dry-run
 ```
 
 ```powershell

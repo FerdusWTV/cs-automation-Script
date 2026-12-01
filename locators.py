@@ -265,6 +265,39 @@ def downloaded_document(file_name):
     )
 
 
+# --- Post Live Session block (CONST-2296) ----------------------------------
+# Sits beside 'Update Content', and BOTH blocks use placeholder='Title' — so
+# every post-live locator is scoped to its own block. The unscoped
+# LAYOUT_TITLE_INPUT above hits Update Content's input when that switch is on
+# and this block's input when it is off.
+POST_LIVE_HEADING = "//span[normalize-space()='Post Live Session']"
+POST_LIVE_BLOCK = f"{POST_LIVE_HEADING}/parent::div/parent::div"
+POST_LIVE_TITLE_INPUT = f"{POST_LIVE_BLOCK}//input[@placeholder='Title']"
+POST_LIVE_SUBTITLE_INPUT = f"{POST_LIVE_BLOCK}//input[@placeholder='Subtitle']"
+# The inline 'Title is required' / 'Subtitle is required' message.
+POST_LIVE_ERROR = f"{POST_LIVE_BLOCK}/div[contains(@class,'text-red-500')]"
+UPDATE_CONTENT_BLOCK = "//span[normalize-space()='Update Content']/parent::div/parent::div"
+
+# The layout's own language picker (an AntSoloSelect whose options are language
+# codes). Its label is spelled 'Langauge' in the app; 'Language' is accepted too
+# so a typo fix does not break the suite.
+LAYOUT_LANGUAGE_SELECT = (
+    "//div[contains(@class,'mb-3')][normalize-space()='Langauge' or normalize-space()='Language']"
+    "/following-sibling::div[1]"
+    "//div[contains(@class,'ant-select-selector') or contains(@class,'ant-select-content')][1]"
+)
+LAYOUT_LANGUAGE_SELECTED = (
+    "//div[contains(@class,'mb-3')][normalize-space()='Langauge' or normalize-space()='Language']"
+    "/following-sibling::div[1]"
+    "//*[contains(@class,'ant-select-selection-item') or contains(@class,'ant-select-content')][@title]"
+)
+
+
+def additional_language_checkbox(code):
+    """The Language & ECDN tab's 'Additional Languages' checkbox for `code`."""
+    return f"//input[@name='additionalLanguage'][@value='{code}']"
+
+
 # --------------------------------------------------------------------------
 # Global
 # --------------------------------------------------------------------------

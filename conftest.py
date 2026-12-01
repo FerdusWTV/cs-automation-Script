@@ -98,8 +98,22 @@ def pytest_addoption(parser):
         help=(
             "Write a {case_id: status} JSON of this run's results to this path, "
             "for uploading to TestRail. Only tests carrying a @pytest.mark.testrail "
-            "marker are included."
+            "marker are included. Default: testrail_results/<modules>_<env>_<time>.json"
         ),
+    )
+    # Every run that covers TestRail cases is published (see TESTRAIL_REPORTING.md):
+    # a TestRail run per suite + an HTML/Markdown report in testrail_reports/.
+    parser.addoption(
+        "--no-testrail",
+        action="store_true",
+        default=False,
+        help="Do not create a TestRail run or report for this run (the results JSON is still written).",
+    )
+    parser.addoption(
+        "--testrail-name",
+        action="store",
+        default=None,
+        help="Name for the TestRail run. Default: '<suite files> - <env> - automated <date time>'.",
     )
 
 
@@ -251,6 +265,28 @@ TESTRAIL_BLOCKED = 2
 TESTRAIL_FAILED = 5
 
 _testrail_results = {}
+# case_id -> TestRail suite, from the marker's `suite=` keyword (default 7, Admin
+# Panel). Lets one module cover cases in both the Admin (7) and Portal (8) suites.
+_testrail_suites = {}
+# case_id -> why it failed / was blocked, and which pytest test(s) covered it.
+# They become the TestRail result comment and the report's failure table.
+_testrail_messages = {}
+_testrail_tests = {}
+# Test files that ran, for the default run name.
+_testrail_modules = []
+
+
+def _short_reason(report):
+    """One readable line for a plain (non-`tr`) failure or skip."""
+    if report.skipped and isinstance(report.longrepr, tuple):
+        return str(report.longrepr[2]).replace("Skipped: ", "")
+    text = (getattr(report, "longreprtext", "") or "").strip()
+    errors = [line.strip()[1:].strip() for line in text.splitlines() if line.strip().startswith("E ")]
+    errors = [e for e in errors if e and "No symbol" not in e and "Stacktrace" not in e
+              and not e.startswith("+")]
+    if errors:
+        return " ".join(errors[:2])[:600]
+    return text.splitlines()[-1][:600] if text else ""
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -278,27 +314,134 @@ def pytest_runtest_makereport(item, call):
     else:
         return  # a passing setup/teardown phase says nothing on its own
 
+    suite_id = marker.kwargs.get("suite", 7)
+    # A test that used the `tr` fixture and reached tr.done() reports each case
+    # on its own: only the cases with a failed check are marked failed.
+    per_case = getattr(item, "_tr_case_failures", None)
+    checked = report.when == "call" and getattr(item, "_tr_checked", False)
+    module = item.nodeid.split("::")[0]
+    if module not in _testrail_modules:
+        _testrail_modules.append(module)
     for case_id in marker.args:
+        _testrail_suites[case_id] = suite_id
+        tests = _testrail_tests.setdefault(case_id, [])
+        if item.nodeid not in tests:
+            tests.append(item.nodeid)
+        if checked:
+            case_status = TESTRAIL_FAILED if per_case.get(case_id) else TESTRAIL_PASSED
+            if per_case.get(case_id):
+                _testrail_messages.setdefault(case_id, []).extend(per_case[case_id])
+            if _testrail_results.get(case_id) != TESTRAIL_FAILED:
+                _testrail_results[case_id] = case_status
+            continue
+        if status != TESTRAIL_PASSED:
+            reason = _short_reason(report)
+            if reason and reason not in _testrail_messages.get(case_id, []):
+                _testrail_messages.setdefault(case_id, []).append(reason)
         # Never let a later phase downgrade a recorded failure to a pass.
         if _testrail_results.get(case_id) in (TESTRAIL_FAILED,):
             continue
         _testrail_results[case_id] = status
 
 
+class _CaseChecks:
+    """Soft, per-case assertions for a test that covers several TestRail cases.
+
+        tr.check(530, progress_ok, "progress never advanced")
+        ...
+        tr.done()   # fails the test if any check failed
+
+    Every check runs, and the result file marks only the cases whose checks
+    failed. An exception before done() still fails every case of the test.
+    """
+
+    def __init__(self, item):
+        self.item = item
+        item._tr_case_failures = {}
+
+    def check(self, case_id, ok, message):
+        if not ok:
+            self.item._tr_case_failures.setdefault(case_id, []).append(message)
+        return bool(ok)
+
+    def done(self):
+        self.item._tr_checked = True
+        failures = self.item._tr_case_failures
+        if failures:
+            pytest.fail("\n".join(f"C{case}: {msg}" for case, msgs in sorted(failures.items()) for msg in msgs))
+
+
+@pytest.fixture
+def tr(request):
+    """Per-case soft checks; see _CaseChecks."""
+    return _CaseChecks(request.node)
+
+
 def pytest_sessionfinish(session, exitstatus):
-    """Write the collected case results when --testrail-out was given."""
+    """Write the run's case results, then publish them (TESTRAIL_REPORTING.md).
+
+    Every run that covered at least one TestRail case:
+      1. writes the results JSON (--testrail-out, or testrail_results/<...>.json);
+      2. creates one TestRail run per suite, each result carrying why it failed and
+         the defect it is filed under (from the *DEFECTS*.md files);
+      3. writes an HTML + Markdown report for each run into testrail_reports/.
+    --no-testrail stops after step 1. A TestRail outage never fails the test run.
+    """
+    import datetime
     import json
 
-    path = session.config.getoption("--testrail-out")
-    if not path or not _testrail_results:
+    if not _testrail_results:
         return
+    config = session.config
+    env = config.getoption("--env")
+    stamp = datetime.datetime.now()
+    modules = [os.path.splitext(os.path.basename(m))[0] for m in _testrail_modules]
+    path = config.getoption("--testrail-out")
+    if not path:
+        os.makedirs("testrail_results", exist_ok=True)
+        path = os.path.join("testrail_results",
+                            f"{'+'.join(modules) or 'run'}_{env}_{stamp:%Y%m%d_%H%M%S}.json")
+    results = [
+        {
+            "case_id": cid,
+            "status_id": sid,
+            "suite_id": _testrail_suites.get(cid, 7),
+            "messages": _testrail_messages.get(cid, []),
+            "tests": _testrail_tests.get(cid, []),
+        }
+        for cid, sid in sorted(_testrail_results.items())
+    ]
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(
-            [{"case_id": cid, "status_id": sid} for cid, sid in sorted(_testrail_results.items())],
-            f,
-            indent=2,
-        )
-    print(f"\nTestRail results for {len(_testrail_results)} cases written to {path}")
+        json.dump(results, f, indent=2)
+    print(f"\nTestRail results for {len(results)} cases written to {path}")
+
+    if config.getoption("--no-testrail"):
+        print("--no-testrail: no TestRail run or report created.")
+        return
+    try:
+        import testrail_report
+        import testrail_upload
+
+        name = config.getoption("--testrail-name") or (
+            f"{', '.join(modules) or 'pytest'} - {env} - automated {stamp:%Y-%m-%d %H:%M}")
+        context = {
+            "env": env,
+            "base_url": config.getoption("--base-url") or "",
+            "modules": modules,
+            "exit_status": int(exitstatus),
+            "results_file": path,
+            "html_report": getattr(config.option, "htmlpath", None) or "",
+        }
+        for suite_id in sorted({r["suite_id"] for r in results}):
+            run = testrail_upload.upload(
+                [r for r in results if r["suite_id"] == suite_id], name, suite_id=suite_id,
+                comment=f"Automated: {', '.join(_testrail_modules)} ({env})", context=context)
+            files = testrail_report.build(run["id"], context=context)
+            print(f"TestRail run {run['id']}: {run['url']}")
+            print(f"TestRail report: {', '.join(files)}")
+    except BaseException as exc:  # noqa: BLE001 - also SystemExit from the API helper
+        print(f"\n!! TestRail publishing failed ({exc!r}). Results are in {path}; publish later with:\n"
+              f"   python testrail_upload.py {path} --name \"<run name>\" --suite-id <7|8>")
 
 
 # -----------------------------
@@ -324,7 +467,8 @@ def pytest_configure(config):
 
     config.addinivalue_line(
         "markers",
-        "testrail(*case_ids): TestRail case(s) in project 2 / suite 7 this test covers.",
+        "testrail(*case_ids, suite=7): TestRail case(s) in project 2 this test covers "
+        "(suite 7 Admin Panel by default, suite=8 for Portal Panel).",
     )
 
     if hasattr(config, "_metadata") and config._metadata is not None:

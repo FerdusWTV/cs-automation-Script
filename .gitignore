@@ -15,3 +15,9 @@ failure_*.html
 failure_*.png
 embedded_*.json
 embedded_results.json
+report_*.html
+*results*.json
+run_*.log
+*.log
+testrail_reports/
+testrail_results/
