@@ -9,7 +9,7 @@
 | **Environment** | dev: `connectstudio-admin-dev`, `connectstudio-portal-dev`, `api-dev.world-television.com` |
 | **Test date** | 1 Dec 2026 (Jira/TestRail audit 2 Dec 2026) |
 | **Defect report** | [`SESSION_REGISTRATION_DEFECTS.md`](SESSION_REGISTRATION_DEFECTS.md): steps, evidence and fixes for every defect |
-| **Status** | **Not ready to release.** 1 critical and 8 high-severity defects are open; 7 defects are reproduced in the browser |
+| **Status** | **Not ready to release.** 1 critical and 8 high-severity defects are open; 12 defects are reproduced in the browser |
 
 ---
 
@@ -150,6 +150,18 @@ set REG_EMAIL=qa-sessreg-{id}@example.com
 | test_23_password_only_without_password | C1356 (S7) | C › Login › Single Password, empty password, Save | Save refused | ❌ Fail (saved) | SA5 / CONST-2347 |
 | test_24_portal_save_then_session_tab | C1353 (S7) | No gated sessions; portal Registration on, Save & Next; SPA to C's tab | Tab shows the portal-level notice | ❌ Fail | SA4 / CONST-2349 |
 | test_25_edit_session_invitee | C1355 (S7) | Invite-only on C; add an invitee by API; edit in the UI | Saved, no console error | ✅ Pass | SA10 disproved |
+| **Added 2 Dec (results R34/R35)** | | | | **Result 2 Dec** | |
+| test_15_grant_scoped_to_session | C1407 (S8) | Register for A; open B; call `GET session/A` and `session/B` with the visitor token | B locked; API B=403, A=200 | ✅ Pass | — |
+| test_16_session_password_login | C1408 (S8) | C = PASSWORD_ONLY_WITHOUT_REGISTRATION; wrong then right password | Error, then C opens; A stays locked | ✅ Pass | — |
+| test_17_email_and_password_optional_password | C1380 (S8) | C = EMAIL_AND_PASSWORD; register with the password left empty | Optional field; registration succeeds | ✅ Pass | — |
+| test_18_forgot_reset_password_messages | C1409 (S8) | Register with a password; reset-password, then forgot-password | A success message after each | ❌ Fail (API 200, no message) | SP7 / CONST-2362 |
+| test_19_failed_refresh_keeps_visitor_id | C1410 (S8) | Control registration, then the same with corrupt token cookies; compare JWT `userSessionId` | Visitor id kept | ❌ Fail (id changed; control kept it) | SP9 / CONST-2364 |
+| test_19b_no_redirect_loop_two_tabs | C1412 (S8) | Tab 1 registers for A; tab 2 registers for C; tab 1 reloads A; URL watched for 25 s | At most one redirect | ✅ Pass (one redirect; grant for A replaced) | — |
+| test_26_level_switch_refreshes_settings | C1397 (S7) | PORTAL + Registration on; switch to Session in the UI; then Save & Next without a reload | Registration shown off; level stays SESSION | ❌ Fail (shown ON; back to PORTAL) | SA3 / CONST-2348 |
+| test_27_session_load_error_message | C1400 (S7) | Block `access-rules`; open the tab; Save | Save disabled or a load error; no "another session" message | ❌ Fail | SA8 / CONST-2353 |
+| test_28_session_users_list | C1401 (S7) | Users of A from the API; look for them in the admin tab | Registered users listed | ❌ Fail (0 of 18) | SA11 / CONST-2355 |
+| test_29_admin_setup_needed | C1402–C1404 (S7) | Skipped → Blocked | Needs Metrics, session IP/domain and Live Registration setup | ⏸ Blocked | — |
+| test_30_ip_restricted_access_pages | C1411 (S8) | Skipped → Blocked | Needs an IP-restricted portal | ⏸ Blocked | — |
 | test_99_restore_baseline | — | Restore A/B/C | — | ✅ | — |
 
 `08_registration_test.py` session tests (R29):
@@ -176,10 +188,12 @@ set REG_EMAIL=qa-sessreg-{id}@example.com
 | [R31](https://ferdus.testrail.io/index.php?/runs/view/31) | S8 Portal | Browser, `10_` attendee scenarios | 3 passed, 2 failed |
 | [R32](https://ferdus.testrail.io/index.php?/runs/view/32) | S7 Admin | New gap cases C1394–C1404: R30 browser evidence + code review | 8 failed, 1 retest, 2 untested |
 | [R33](https://ferdus.testrail.io/index.php?/runs/view/33) | S8 Portal | New gap cases C1405–C1412: R31 browser evidence + code review | 4 failed, 3 retest, 1 untested |
+| [R34](https://ferdus.testrail.io/index.php?/runs/view/34) | S7 Admin | Browser, full `10_` incl. new tests (2 Dec) | 1 passed, 12 failed, 3 blocked |
+| [R35](https://ferdus.testrail.io/index.php?/runs/view/35) | S8 Portal | Browser, full `10_` incl. new tests (2 Dec) | 7 passed, 6 failed, 1 blocked |
 
-Each failed result carries its reason and Jira key. Reports are in `testrail_reports/run27_*` … `run33_*` (HTML and Markdown).
+Each failed result carries its reason and Jira key. Reports are in `testrail_reports/run27_*` … `run35_*` (HTML and Markdown).
 
-On 2 Dec 2026, 19 cases were added for gaps (`testrail_session_registration_cases.py`): defects that were only mapped to a nearby case, and delivered tickets with no case (CONST-2322/2323/2324/2326). `10_` now also reports to C1394–C1399 and C1405–C1406. Cases never executed in any run: C1351, C1352, C1354, C1376, C1380, C1389–C1392, plus the untested C1403, C1404, C1408. The full matrix is in `SESSION_REGISTRATION_JIRA_AUDIT.md`.
+On 2 Dec 2026, 19 cases were added for gaps (`testrail_session_registration_cases.py`): defects that were only mapped to a nearby case, and delivered tickets with no case (CONST-2322/2323/2324/2326). `10_` now reports to C1394–C1401, C1405–C1410 and C1412, plus C1380 and C1407/C1408. Cases still never executed in any run: C1351, C1352, C1354, C1376, C1389–C1392. Blocked for setup: C1402–C1404, C1411. The full matrix is in `SESSION_REGISTRATION_JIRA_AUDIT.md`.
 
 ---
 
@@ -192,22 +206,22 @@ All are children of CONST-2308. The full write-ups are in `SESSION_REGISTRATION_
 | SA1 | [CONST-2345](https://mediafrontier.atlassian.net/browse/CONST-2345) | Open session shown as protected after a level round-trip | Critical | **Browser-verified** |
 | SA2 | [CONST-2346](https://mediafrontier.atlassian.net/browse/CONST-2346) | Failed field load → Save wipes custom fields | High | **Browser-verified** |
 | SA5 | [CONST-2347](https://mediafrontier.atlassian.net/browse/CONST-2347) | Password-only session saved without a password | High | **Browser-verified** |
-| SA3 | [CONST-2348](https://mediafrontier.atlassian.net/browse/CONST-2348) | Level switch leaves stale portal settings | High | Source |
+| SA3 | [CONST-2348](https://mediafrontier.atlassian.net/browse/CONST-2348) | Level switch leaves stale portal settings | High | **Browser-verified** (2 Dec) |
 | SA4 | [CONST-2349](https://mediafrontier.atlassian.net/browse/CONST-2349) | Portal saves don't reload branding; level flips silently | High | **Browser-verified** |
 | SA6 | [CONST-2351](https://mediafrontier.atlassian.net/browse/CONST-2351) | All-off deletes the rules instead of flag=false | Medium | **Browser-verified** |
 | SA7 | [CONST-2352](https://mediafrontier.atlassian.net/browse/CONST-2352) | Unsaved-changes warning wrong both ways | Medium | Source |
-| SA8 | [CONST-2353](https://mediafrontier.atlassian.net/browse/CONST-2353) | Misleading errors on the session tab | Low | Source |
+| SA8 | [CONST-2353](https://mediafrontier.atlassian.net/browse/CONST-2353) | Misleading errors on the session tab | Low | **Browser-verified** (2 Dec) |
 | SA9 | [CONST-2354](https://mediafrontier.atlassian.net/browse/CONST-2354) | Iberdrola exclusion never applies | Low | Source |
-| SA11 | [CONST-2355](https://mediafrontier.atlassian.net/browse/CONST-2355) | Contract items missing (session users UI, report filter) | Low | Source |
+| SA11 | [CONST-2355](https://mediafrontier.atlassian.net/browse/CONST-2355) | Contract items missing (session users UI, report filter) | Low | **Browser-verified** (users part, 2 Dec) |
 | SP1 | [CONST-2356](https://mediafrontier.atlassian.net/browse/CONST-2356) | Custom page removes the session grant | High | **Browser-verified** |
 | SP2 | [CONST-2357](https://mediafrontier.atlassian.net/browse/CONST-2357) | Register page render loop | High | **Browser-verified** |
 | SP3 | [CONST-2358](https://mediafrontier.atlassian.net/browse/CONST-2358) | Register vs. login relies on a non-contract field | Low | Not triggered on dev |
 | SP4 | [CONST-2359](https://mediafrontier.atlassian.net/browse/CONST-2359) | Possible redirect loop on 403 | Medium | Possible |
 | SP5 | [CONST-2360](https://mediafrontier.atlassian.net/browse/CONST-2360) | 403 redirect drops the language | Medium | Source |
 | SP6 | [CONST-2361](https://mediafrontier.atlassian.net/browse/CONST-2361) | Session-access texts untranslated (11 locales) | Medium | Script-verified |
-| SP7 | [CONST-2362](https://mediafrontier.atlassian.net/browse/CONST-2362) | No success message on session forgot/reset password | Low | Source |
+| SP7 | [CONST-2362](https://mediafrontier.atlassian.net/browse/CONST-2362) | No success message on session forgot/reset password | Low | **Browser-verified** (2 Dec) |
 | SP8 | [CONST-2363](https://mediafrontier.atlassian.net/browse/CONST-2363) | `missingFields` not highlighted; 409 only a toast | Low | Source |
-| SP9 | [CONST-2364](https://mediafrontier.atlassian.net/browse/CONST-2364) | Failed refresh wipes the visitor id on some session pages | Low | Source |
+| SP9 | [CONST-2364](https://mediafrontier.atlassian.net/browse/CONST-2364) | Failed refresh wipes the visitor id on some session pages | Low | **Browser-verified** (2 Dec) |
 | SP10 | [CONST-2365](https://mediafrontier.atlassian.net/browse/CONST-2365) | Session access guard skips the IP and custom-event checks | Low | Possible |
 | SA12 | [CONST-2366](https://mediafrontier.atlassian.net/browse/CONST-2366) | Only the default language's session fields load; a save can wipe others | High | Source (was A12, filed 2 Dec) |
 | R6 | [CONST-2332](https://mediafrontier.atlassian.net/browse/CONST-2332) | PASSWORD_ONLY password not required in the register form | Medium | Source (moved into the epic 2 Dec) |
@@ -231,15 +245,15 @@ A12 had no Jira ticket and is now CONST-2366. CONST-2332 was under the QA Portal
 ## 10. Risks and open items
 
 1. **Release risk:** SA1 (content exposure) and SP1 (attendees locked out) need fixing before production. SP2 is a performance defect on every session whose fields aren't inline.
-2. **Not yet browser-verified:** SA3, SA7, SP4, SP5, SP7, SP10. See the checklist in the defect report.
+2. **Not yet browser-verified:** SA7, SA9, SA12, SP4 (the two-tab case passed), SP5, SP6 (script-verified), SP8, SP10, R6. See the checklist in the defect report.
    - SP5 needs a second language enabled on the test portal.
    - SP10 needs IP restriction.
 3. **No dev coverage for:**
    - CLIENT_ADMIN and PORTAL_ADMIN roles (contract §2.4: 403 on the password and invitee endpoints);
-   - the EMAIL_AND_PASSWORD and OPEN_PORTAL_PASSWORD_ONLY session types on the attendee side;
+   - the OPEN_PORTAL_PASSWORD_ONLY session type on the attendee side (EMAIL_AND_PASSWORD and PASSWORD_ONLY_WITHOUT_REGISTRATION are now covered by test_16–18);
    - Material and Modern themes on a Session portal (the test portal uses the default theme).
 4. **Admin unit tests** were not run here, because there is no working Node. Run them on CI.
-5. **Test data:** about 10 `qa-sessreg-*@example.com` registrations exist on session A. Clean them up when convenient.
+5. **Test data:** about 20 `qa-sessreg-*@example.com` registrations exist on session A. Clean them up when convenient.
 
 ## 11. Re-test after fixes
 
@@ -254,6 +268,11 @@ Rerun `10_session_registration_test.py`. Each fixed defect turns its test green:
 | SA4 | test_24 |
 | SP1 | test_12 |
 | SP2 | test_13 |
+| SA3 | test_26 |
+| SA8 | test_27 |
+| SA11 | test_28 (users part) |
+| SP7 | test_18 |
+| SP9 | test_19 |
 
 Then move each Jira ticket to QA Testing → Done, citing the new TestRail run.
 

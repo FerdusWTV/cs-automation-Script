@@ -161,6 +161,8 @@ Two searches were run:
 | [R31](https://ferdus.testrail.io/index.php?/runs/view/31) | S8 | Browser, `10_` attendee | 3 passed, 2 failed |
 | [R32](https://ferdus.testrail.io/index.php?/runs/view/32) | S7 | New cases: R30 browser evidence + code review | 8 failed, 1 retest, 2 untested |
 | [R33](https://ferdus.testrail.io/index.php?/runs/view/33) | S8 | New cases: R31 browser evidence + code review | 4 failed, 3 retest, 1 untested |
+| [R34](https://ferdus.testrail.io/index.php?/runs/view/34) | S7 | Browser, full `10_` incl. new automated tests | 1 passed, 12 failed, 3 blocked |
+| [R35](https://ferdus.testrail.io/index.php?/runs/view/35) | S8 | Browser, full `10_` incl. new automated tests | 7 passed, 6 failed, 1 blocked |
 
 Each failed or retest result says why and carries its Jira key. A result taken from code review says "Code review, not executed in a browser".
 
@@ -190,6 +192,26 @@ Each failed or retest result says why and carries its Jira key. A result taken f
 Most of these need setup the dev test portal doesn't have yet: a second language, the Material/Modern themes, an IP allowlist, Live Registration approval, an EMAIL_AND_PASSWORD session, and a two-tab run.
 
 ---
+
+### Update after automation (2 Dec 2026, R34/R35)
+
+New tests in `10_session_registration_test.py` now cover the gap cases. Their latest status replaces the table above:
+
+| Case | Latest | Note |
+|---|---|---|
+| C1380 | P (R35) | EMAIL_AND_PASSWORD registers without a password |
+| C1397 | F (R34) | CONST-2348 **now browser-verified** |
+| C1400 | F (R34) | CONST-2353 **now browser-verified** |
+| C1401 | F (R34) | CONST-2355 (users part) **now browser-verified** |
+| C1402 – C1404 | B (R34) | Blocked: setup needed |
+| C1407 | P (R35) | Grant scoped to its session; API 403 on another session |
+| C1408 | P (R35) | Session-password login (PASSWORD_ONLY_WITHOUT_REGISTRATION) |
+| C1409 | F (R35) | CONST-2362 **now browser-verified** |
+| C1410 | F (R35) | CONST-2364 **now browser-verified** |
+| C1411 | B (R35) | Blocked: needs an IP-restricted portal |
+| C1412 | P (R35) | No redirect loop with two tabs |
+
+The labels on CONST-2348, 2353, 2355, 2362 and 2364 were changed to `browser-verified`, with evidence comments. That makes **12 browser-verified bugs** in the epic.
 
 ## 6. Next steps
 

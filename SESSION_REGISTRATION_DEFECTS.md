@@ -9,7 +9,7 @@
 | **Environment** | dev (`connectstudio-admin-dev`, `connectstudio-portal-dev`) |
 | **Test type** | Code review + unit tests (R27/R28), then automated browser runs on dev (R29 `08_`, R30/R31 `10_`) |
 | **Reported by / date** | QA, 1 Dec 2026 |
-| **TestRail** | Project 2. Code review: **R27** (S7), **R28** (S8). Browser: **R29** (S8, `08_`), **R30** (S7), **R31** (S8, `10_`). Gap cases C1394–C1412 added 2 Dec: **R32** (S7), **R33** (S8) |
+| **TestRail** | Project 2. Code review: **R27** (S7), **R28** (S8). Browser: **R29** (S8, `08_`), **R30** (S7), **R31** (S8, `10_`). Gap cases C1394–C1412 added 2 Dec: **R32** (S7), **R33** (S8). Full `10_` run incl. gap tests: **R34** (S7), **R35** (S8) |
 | **Jira** | 23 Bugs: **CONST-2345 – CONST-2366** plus **CONST-2332** (CONST-2350 cancelled: false positive), children of feature epic **[CONST-2308](https://mediafrontier.atlassian.net/browse/CONST-2308) Session Level Registration**; labels `qa-bug`, `session-level-registration`, `needs-browser-verification` (code-review findings) |
 
 **Confidence levels**
@@ -39,7 +39,7 @@ All Jira titles in the epic start with `BE'` (backend) or `FE'` (frontend), matc
 | SP1 | [CONST-2356] Opening a custom page removes the visitor's session access | Portal | High | High | **Browser-verified** on dev (R31) | C1385, C1405 | [CONST-2356](https://mediafrontier.atlassian.net/browse/CONST-2356) |
 | SA2 | [CONST-2346] Session custom fields are overwritten with defaults when the field load fails | Admin | High | High | **Browser-verified** on dev (R30) | C1356, C1395 | [CONST-2346](https://mediafrontier.atlassian.net/browse/CONST-2346) |
 | SA5 | [CONST-2347] Password-only session can be saved without a password | Admin | High | High | **Browser-verified** on dev (R30) | C1356, C1396 | [CONST-2347](https://mediafrontier.atlassian.net/browse/CONST-2347) |
-| SA3 | [CONST-2348] Registration-level switch leaves stale portal settings in the UI | Admin | High | High | Confirmed in source | C1353, C1397 | [CONST-2348](https://mediafrontier.atlassian.net/browse/CONST-2348) |
+| SA3 | [CONST-2348] Registration-level switch leaves stale portal settings in the UI | Admin | High | High | **Browser-verified** on dev (R34, 2 Dec) | C1353, C1397 | [CONST-2348](https://mediafrontier.atlassian.net/browse/CONST-2348) |
 | SA4 | [CONST-2349] Portal saves don't reload branding; a session save silently flips the portal level | Admin | High | High | **Browser-verified** on dev (R30) | C1353, C1398 | [CONST-2349](https://mediafrontier.atlassian.net/browse/CONST-2349) |
 | SP2 | [CONST-2357] Session register page re-renders in a loop while its fields load | Portal | High | High | **Browser-verified** on dev (R31) | C1375, C1406 | [CONST-2357](https://mediafrontier.atlassian.net/browse/CONST-2357) |
 | SA10 | ~~[CONST-2350] Editing an invitee throws `toLower is not a function`~~ **WITHDRAWN: false positive.** The admin polyfills `String.prototype.toLower` (`custom/prototypes/StringPrototype.js`); browser check passed | Admin | — | — | Disproved in browser | — | [CONST-2350](https://mediafrontier.atlassian.net/browse/CONST-2350) (Cancelled) |
@@ -49,22 +49,22 @@ All Jira titles in the epic start with `BE'` (backend) or `FE'` (frontend), matc
 | SA7 | [CONST-2352] Unsaved-changes warning is wrong in both directions | Admin | Medium | Medium | Confirmed in source | C1360 | [CONST-2352](https://mediafrontier.atlassian.net/browse/CONST-2352) |
 | SP5 | [CONST-2360] 403 redirect to the session access page drops the visitor's language | Portal | Medium | Medium | Confirmed in source | C1393 | [CONST-2360](https://mediafrontier.atlassian.net/browse/CONST-2360) |
 | SP6 | [CONST-2361] Session-access strings are untranslated in 11 locales | Portal | Medium | Medium | Confirmed (script) | C1393, C1374 | [CONST-2361](https://mediafrontier.atlassian.net/browse/CONST-2361) |
-| SA8 | [CONST-2353] Misleading errors after a failed load or save on the session tab | Admin | Low | Low | Confirmed in source | C1356, C1400 | [CONST-2353](https://mediafrontier.atlassian.net/browse/CONST-2353) |
+| SA8 | [CONST-2353] Misleading errors after a failed load or save on the session tab | Admin | Low | Low | **Browser-verified** on dev (R34, 2 Dec) | C1356, C1400 | [CONST-2353](https://mediafrontier.atlassian.net/browse/CONST-2353) |
 | SA9 | [CONST-2354] Iberdrola exclusion for the Registration Access tab never applies | Admin | Low | Low | Confirmed in source | C1350 | [CONST-2354](https://mediafrontier.atlassian.net/browse/CONST-2354) |
-| SA11 | [CONST-2355] Contract items missing: session users list/delete, report session filter | Admin | Low | Low | Confirmed in source | C1401, C1402 | [CONST-2355](https://mediafrontier.atlassian.net/browse/CONST-2355) |
-| SP7 | [CONST-2362] Session forgot/reset password gives no success message | Portal | Low | Low | Confirmed in source | C1409 | [CONST-2362](https://mediafrontier.atlassian.net/browse/CONST-2362) |
+| SA11 | [CONST-2355] Contract items missing: session users list/delete, report session filter | Admin | Low | Low | **Browser-verified** on dev (R34, 2 Dec) | C1401, C1402 | [CONST-2355](https://mediafrontier.atlassian.net/browse/CONST-2355) |
+| SP7 | [CONST-2362] Session forgot/reset password gives no success message | Portal | Low | Low | **Browser-verified** on dev (R35, 2 Dec) | C1409 | [CONST-2362](https://mediafrontier.atlassian.net/browse/CONST-2362) |
 | SP8 | [CONST-2363] Backend `missingFields` not highlighted; the 409 "not session level" case only shows a toast | Portal | Low | Low | Confirmed in source | C1383 | [CONST-2363](https://mediafrontier.atlassian.net/browse/CONST-2363) |
-| SP9 | [CONST-2364] Failed token refresh on session register/forgot/reset pages wipes the visitor id | Portal | Low | Low | Confirmed in source | C1410 | [CONST-2364](https://mediafrontier.atlassian.net/browse/CONST-2364) |
+| SP9 | [CONST-2364] Failed token refresh on session register/forgot/reset pages wipes the visitor id | Portal | Low | Low | **Browser-verified** on dev (R35, 2 Dec) | C1410 | [CONST-2364](https://mediafrontier.atlassian.net/browse/CONST-2364) |
 | SP10 | [CONST-2365] Session access page guard skips the IP-restriction and custom-event checks | Portal | Low | Low | Possible | C1411 | [CONST-2365](https://mediafrontier.atlassian.net/browse/CONST-2365) |
 | SA12 | [CONST-2366] Only the default language's session fields are loaded; a save can wipe the other languages' fields | Admin | High | High | Confirmed in source (re-checked 2 Dec) | C1359 | [CONST-2366](https://mediafrontier.atlassian.net/browse/CONST-2366) |
 | R6 | [CONST-2332] PASSWORD_ONLY session password is not required in the register form | Portal | Medium | Medium | Confirmed in source (filed 1 Dec, moved into the epic 2 Dec) | C1381 | [CONST-2332](https://mediafrontier.atlassian.net/browse/CONST-2332) |
 
-**Totals:** 23 filed, **1 withdrawn** (SA10), **22 open**. 7 of the open ones are **browser-verified** on dev; the rest are confirmed in source.
+**Totals:** 23 filed, **1 withdrawn** (SA10), **22 open**. 12 of the open ones are **browser-verified** on dev (7 on 1 Dec in R30/R31, 5 more on 2 Dec in R34/R35); the rest are confirmed in source.
 
 | App | Open | Critical | High | Medium | Low | Browser-verified |
 |---|---:|---:|---:|---:|---:|---:|
-| Admin | 11 | 1 | 5 | 2 | 3 | 5 (SA1, SA2, SA4, SA5, SA6) |
-| Portal | 11 | 0 | 3 (1 possible) | 3 | 5 (1 possible) | 2 (SP1, SP2) |
+| Admin | 11 | 1 | 5 | 2 | 3 | 8 (SA1–SA6, SA8, SA11) |
+| Portal | 11 | 0 | 3 (1 possible) | 3 | 5 (1 possible) | 4 (SP1, SP2, SP7, SP9) |
 
 No regressions were found in portal-level login, registration or forgot-password in the three themes.
 
@@ -501,6 +501,26 @@ Details are in `SESSION_REGISTRATION_TESTING.md`.
 - C1387: portal `/registration` and `/login` leave on a Session portal.
 - C1388: register page links.
 
+### Browser runs on dev, 2 Dec 2026 (R34 admin, R35 portal)
+
+New automated tests in `10_session_registration_test.py` (test_15 – test_30). Each defect below was reproduced in a debug run and again in the final run.
+
+| Defect | Test | Observed on dev |
+|---|---|---|
+| SA3 | C1397 `test_26` | After switching to Session level on the Registration page, the backend had `registrationRequired=false`, but the page still showed Registration **ON**. Save & Next without a reload put the portal back at **PORTAL** |
+| SA8 | C1400 `test_27` | With `access-rules` blocked: only a "Network Error" alert, **Save enabled**, and Save said "These settings belong to another session…" |
+| SA11 | C1401 `test_28` | The API lists 18 registered users on session A; the admin lists none |
+| SP7 | C1409 `test_18` | reset-password and forgot-password API returned 200; the visitor went to login with **no message** (10 s watched) |
+| SP9 | C1410 `test_19` | Control registration kept the visitor id (`userSessionId`); with a failed refresh it **changed** (cookies wiped) |
+
+**Passed on 2 Dec:**
+- C1407 `test_15`: a grant for A doesn't open B; `GET session/B` returns 403 and A returns 200.
+- C1408 `test_16`: PASSWORD_ONLY_WITHOUT_REGISTRATION — a wrong password shows "Bad Credentials"; the right one shows "Login success!!", opens C, and A stays locked.
+- C1380 `test_17`: EMAIL_AND_PASSWORD registers without a password; the field is optional.
+- C1412 `test_19b`: no redirect loop. Note: registering for C in a second tab **replaced** the grant for A, and tab 1 was sent once to A's register page. Tokens hold one session's grant at a time (`scopeSessionId`). This looks like the design, not a bug; confirm with the backend.
+
+**Blocked (setup needed):** C1402, C1403, C1404 (`test_29`) and C1411 (`test_30`).
+
 ### Other evidence
 
 - **Portal unit tests** (Node 24): the 15 feature suites pass **273/273**. Across the wider run, 407 passed and 31 failed; the 31 failures are pre-existing and unrelated.
@@ -511,9 +531,9 @@ Details are in `SESSION_REGISTRATION_TESTING.md`.
 
 | # | Check | Covers |
 |---|---|---|
-| 1 | Switch to Session level on the portal page, then Save & Next without a reload | SA3 |
-| 2 | Invitees sub-tab, then reload (false "unsaved" prompt); edit, switch webcast tab, return | SA7 |
-| 3 | `/es/…` gated session with no grant (needs es enabled on the portal) | SP5 |
-| 4 | Two tabs on different sessions, 403 redirect | SP4 |
-| 5 | Forgot password on an EMAIL_AND_PASSWORD session | SP7 |
-| 6 | IP-restricted Session portal | SP10 |
+| 1 | Invitees sub-tab, then reload (false "unsaved" prompt); edit, switch webcast tab, return | SA7 |
+| 2 | `/es/…` gated session with no grant (needs es enabled on the portal) | SP5 |
+| 3 | A 403 that the sessions list doesn't reflect (IP rule or propagation lag); the two-tab case passed | SP4 |
+| 4 | IP-restricted Session portal | SP10 |
+| 5 | Session fields in a second language | SA12 |
+| 6 | Material and Modern themes for SP7 | SP7 |

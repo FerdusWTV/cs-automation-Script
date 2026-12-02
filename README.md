@@ -280,6 +280,13 @@ pytest -v -s portal_test.py --base-url=http://localhost:3000
 # Owns the dev portal "Automated Session Reg Portal"; see SESSION_REGISTRATION_TESTING.md
 ..\venv\Scripts\pytest -v -s 10_session_registration_test.py --env=dev
 
+# Add the session-registration TestRail cases (re-runnable; skips existing titles)
+python testrail_session_registration_cases.py --dry-run
+python testrail_session_registration_cases.py
+
+# QA process for a new feature (code review -> TestRail -> Jira -> automation -> docs):
+# see .claude/skills/feature-qa/SKILL.md
+
 # Standalone cleanup (no test run) — deletes leftover "Automated Webcast *"
 python cleanup_webcasts.py
 ```

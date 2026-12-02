@@ -1,7 +1,8 @@
 """Session-level registration end to end: admin + attendee portal (dev only).
 
 Feature: wtv.sharestudio2.0 PR #980 + wtv.sharestudio-portal PR #1104 (Jira epic CONST-2308).
-Defects: SESSION_REGISTRATION_DEFECTS.md (SA1-SA11, SP1-SP10 = CONST-2345..2365).
+Defects: SESSION_REGISTRATION_DEFECTS.md (SA1-SA12, SP1-SP10 = CONST-2345..2366, + CONST-2332).
+Process: .claude/skills/feature-qa/SKILL.md.
 
 The suite owns ONE dev portal, "Automated Session Reg Portal", in the dev org/client the
 other registration suites use. It is created on the first run and its ids are kept in
@@ -619,6 +620,370 @@ def test_25_edit_session_invitee(driver, ready, tr):
         api(driver, "DELETE", f"{S['attendees_api']}/session/{c}/invitees/all?status=all")
         baseline(driver)
     tr.done()
+
+
+# ================= GAP CASES (added 2 Dec 2026) =================
+#
+# C1394-C1412 came from the Jira/TestRail audit (SESSION_REGISTRATION_JIRA_AUDIT.md).
+# Scratch session C is reconfigured per test and restored by baseline().
+
+def claims(v):
+    """Decoded payload of the visitor's access token ({} when there is none)."""
+    import base64
+    t = token(v)
+    if not t or t.count(".") != 2:
+        return {}
+    part = t.split(".")[1]
+    part += "=" * (-len(part) % 4)
+    try:
+        return json.loads(base64.urlsafe_b64decode(part))
+    except ValueError:
+        return {}
+
+
+def visitor_api(v, url):
+    """GET `url` with the visitor's own bearer token; returns the HTTP status."""
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token(v)}"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            return res.status
+    except urllib.error.HTTPError as err:
+        return err.code
+
+
+def responses(v, fragment):
+    """(method-less) [(status, url)] of responses seen since the last call, from the perf log."""
+    out = []
+    for entry in v.get_log("performance"):
+        msg = json.loads(entry["message"])["message"]
+        if msg["method"] == "Network.responseReceived" and fragment in msg["params"]["response"]["url"]:
+            out.append((msg["params"]["response"]["status"], msg["params"]["response"]["url"]))
+    return out
+
+
+def page_message(v):
+    """Visible toast (SweetAlert / Toastify) and session-access notice texts on the attendee page."""
+    return v.execute_script(
+        "return Array.from(document.querySelectorAll('.swal2-popup, .session-access-notice, .Toastify__toast'))"
+        r".map(e => e.textContent.replace(/[×\s]+/g, ' ').replace(/OK ?No ?Cancel/, '').trim())"
+        ".filter(Boolean).join(' | ');") or ""
+
+
+def wait_message(v, timeout=12):
+    """Every distinct message seen during `timeout` seconds (a toast can come and go)."""
+    seen, end = [], time.time() + timeout
+    while time.time() < end:
+        text = page_message(v)
+        if text and text not in seen:
+            seen.append(text)
+        time.sleep(0.25)
+    return " | ".join(seen)
+
+
+def wait_email_form(v, what, timeout=40):
+    """Login / forgot / reset pages have no firstName field (pf.wait_for_form waits for one)."""
+    try:
+        WebDriverWait(v, timeout).until(lambda d: d.find_elements(By.CSS_SELECTOR, "form input[name='email']"))
+    except TimeoutException:
+        pf.fail(v, f"{what}: form never rendered (url now {v.current_url})")
+
+
+def session_login(v, key, email, password):
+    """Fill and submit a session login page; return (url after, message shown)."""
+    v.get(portal(f"/session/{sid(key)}/login"))
+    wait_email_form(v, f"session {key} login page")
+    for name, value in (("email", email), ("password", password)):
+        boxes = v.find_elements(By.NAME, name)
+        if boxes:
+            pf.set_text(boxes[0], value)
+    responses(v, "/login")   # drain
+    pf.submit(v)
+    message = wait_message(v, 10)
+    time.sleep(3)
+    return v.current_url, message
+
+
+@pytest.mark.testrail(1407, suite=8)
+def test_15_grant_scoped_to_session(driver, ready, visitor, tr):
+    """C1407 / CONST-2326: a grant for A must not open gated session B, in the UI or the API."""
+    email, state, detail = register(visitor, "A", "scope")
+    assert state == "success", f"precondition: registration for A {state}: {detail}"
+    ok_a, url_a = can_watch(visitor, "A")
+    assert ok_a, f"precondition: A not open after registering ({url_a})"
+    ok_b, url_b = can_watch(visitor, "B")
+    grants = claims(visitor).get("sessionGrants") or {}
+    st_a = visitor_api(visitor, f"{S['session_api']}/session/{sid('A')}")
+    st_b = visitor_api(visitor, f"{S['session_api']}/session/{sid('B')}")
+    print(f"   grants={list(grants)}; B lands on {url_b}; API A={st_a} B={st_b}")
+    tr.check(1407, not ok_b, f"a grant for A opened gated session B ({url_b})")
+    tr.check(1407, st_b == 403, f"GET session B with A's token returned {st_b}, expected 403")
+    tr.check(1407, st_a == 200, f"GET session A with A's token returned {st_a}, expected 200")
+    tr.check(1407, sid("B") not in grants, f"token carries a grant for B: {grants}")
+    tr.done()
+
+
+@pytest.mark.testrail(1408, suite=8)
+def test_16_session_password_login(driver, ready, visitor, tr):
+    """C1408: login with the shared session password (PASSWORD_ONLY_WITHOUT_REGISTRATION on C).
+    Note: plain PASSWORD_ONLY (session B) also needs a *registered* email (contract 2.2),
+    so an unregistered visitor gets 'Bad Credentials' there by design."""
+    c = sid("C")
+    try:
+        assert put_rules(driver, c, loginRequired=True,
+                         authType="PASSWORD_ONLY_WITHOUT_REGISTRATION")["status"] == 200
+        assert api(driver, "PUT", f"{S['attendees_api']}/session/{c}/password",
+                   {"password": B_PASSWORD})["status"] == 200
+        locked, url0 = can_watch(visitor, "C")
+        tr.check(1408, not locked, f"C opened without the password ({url0})")
+        email = pf.new_email(EMAIL_TEMPLATE, "pwlogin")
+        url_bad, msg_bad = session_login(visitor, "C", email, "wrong-" + B_PASSWORD)
+        print(f"   wrong password -> {url_bad} message={msg_bad!r}")
+        tr.check(1408, "/login" in url_bad, f"wrong password left the login page ({url_bad})")
+        tr.check(1408, bool(msg_bad), "no error shown for a wrong password")
+        url_ok, msg_ok = session_login(visitor, "C", email, B_PASSWORD)
+        print(f"   right password -> {url_ok} message={msg_ok!r}")
+        ok_c, url_c = can_watch(visitor, "C")
+        ok_a, url_a = can_watch(visitor, "A")
+        tr.check(1408, ok_c, f"right password did not open C ({url_c}; message {msg_ok!r})")
+        tr.check(1408, not ok_a, f"C's password opened gated session A ({url_a})")
+    finally:
+        baseline(driver)
+    tr.done()
+
+
+@pytest.mark.testrail(1380, suite=8)
+def test_17_email_and_password_optional_password(driver, ready, visitor, tr):
+    """C1380: EMAIL_AND_PASSWORD registration works without a password (contract: one is generated)."""
+    c = sid("C")
+    try:
+        assert put_rules(driver, c, registrationRequired=True, loginRequired=True,
+                         authType="EMAIL_AND_PASSWORD")["status"] == 200
+        visitor.get(portal(f"/session/{c}/register"))
+        pf.wait_for_form(visitor, "session C register page")
+        has_pw = bool(visitor.find_elements(By.CSS_SELECTOR, "form input[type='password']"))
+        required = pf.is_required(visitor.find_elements(By.CSS_SELECTOR, "form input[type='password']")) if has_pw else None
+        email = pf.new_email(EMAIL_TEMPLATE, "nopw")
+        pf.fill(visitor, email, skip=("password",))
+        pf.submit(visitor)
+        state, detail = pf.outcome(visitor, "/register")
+        print(f"   password field shown={has_pw} required={required}; register without password: {state} {detail}")
+        tr.check(1380, has_pw, "EMAIL_AND_PASSWORD register form has no password field")
+        tr.check(1380, not required, "the password is marked required on EMAIL_AND_PASSWORD")
+        tr.check(1380, state == "success", f"registration without a password: {state} ({detail})")
+    finally:
+        baseline(driver)
+    tr.done()
+
+
+@pytest.mark.testrail(1409, suite=8)
+def test_18_forgot_reset_password_messages(driver, ready, visitor, tr):
+    """C1409 / CONST-2362: session reset-password and forgot-password must confirm success."""
+    c = sid("C")
+    password, new_password = "Automation1!", "Automation2!"
+    try:
+        assert put_rules(driver, c, registrationRequired=True, loginRequired=True,
+                         authType="EMAIL_AND_PASSWORD")["status"] == 200
+        visitor.get(portal(f"/session/{c}/register"))
+        pf.wait_for_form(visitor, "session C register page")
+        email = pf.new_email(EMAIL_TEMPLATE, "reset")
+        pf.fill(visitor, email, values={"password": password})
+        pf.submit(visitor)
+        state, detail = pf.outcome(visitor, "/register")
+        assert state == "success", f"precondition: registration {state}: {detail}"
+
+        # reset first: it needs the current password, which forgot-password would replace
+        visitor.delete_all_cookies()
+        visitor.get(portal(f"/session/{c}/reset-password"))
+        wait_email_form(visitor, "session C reset-password page")
+        pf.set_text(visitor.find_element(By.NAME, "email"), email)
+        boxes = visitor.find_elements(By.CSS_SELECTOR, "form input[type='password']")
+        for i, box in enumerate(boxes):
+            pf.set_text(box, password if i == 0 else new_password)
+        responses(visitor, "/reset-password")
+        ui.js_click(visitor, pf.form(visitor).find_element(By.XPATH, ".//button[@type='submit']"))
+        msg_reset = wait_message(visitor, 10)
+        time.sleep(2)
+        st_reset = responses(visitor, "/reset-password")
+        print(f"   reset: {len(boxes)} password boxes; API {st_reset}; message={msg_reset!r}; now {visitor.current_url}")
+        assert any(s < 300 for s, _ in st_reset), f"precondition: reset-password API {st_reset}"
+        tr.check(1409, "changed" in msg_reset.lower(),
+                 f"reset-password succeeded (API {st_reset[-1][0]}) but showed {msg_reset!r}, not 'Your password has been changed'")
+
+        visitor.get(portal(f"/session/{c}/forgot-password"))
+        wait_email_form(visitor, "session C forgot-password page")
+        pf.set_text(visitor.find_element(By.NAME, "email"), email)
+        responses(visitor, "/forgot-password")
+        ui.js_click(visitor, pf.form(visitor).find_element(By.XPATH, ".//button[@type='submit']"))
+        msg_forgot = wait_message(visitor, 10)
+        time.sleep(2)
+        st_forgot = responses(visitor, "/forgot-password")
+        print(f"   forgot: API {st_forgot}; message={msg_forgot!r}; now {visitor.current_url}")
+        assert any(s < 300 for s, _ in st_forgot), f"precondition: forgot-password API {st_forgot}"
+        tr.check(1409, "emailed" in msg_forgot.lower(),
+                 f"forgot-password succeeded (API {st_forgot[-1][0]}) but showed {msg_forgot!r}, "
+                 "not 'A new password has been emailed to you'")
+    finally:
+        baseline(driver)
+    tr.done()
+
+
+@pytest.mark.testrail(1410, suite=8)
+def test_19_failed_refresh_keeps_visitor_id(driver, ready, visitor, tr):
+    """C1410 / CONST-2364: a failed token refresh on a session access page must keep the visitor id."""
+    def attempt(tag, corrupt):
+        visitor.delete_all_cookies()
+        visitor.get(portal(f"/session/{sid('A')}/register"))
+        pf.wait_for_form(visitor, "session A register page")
+        before = claims(visitor).get("userSessionId")
+        if corrupt:
+            names = {c["name"]: c for c in visitor.get_cookies()}
+            for suffix, bad in (("__access_token", "eyJhbGciOiJIUzI1NiJ9.e30.invalid"),
+                                ("__refresh_token", "corrupt")):
+                cookie = names.get(f"{S['portal_id']}{suffix}")
+                assert cookie, f"precondition: cookie {suffix} missing"
+                visitor.add_cookie({"name": cookie["name"], "value": bad, "path": cookie.get("path", "/")})
+        pf.fill(visitor, pf.new_email(EMAIL_TEMPLATE, tag))
+        pf.submit(visitor)
+        time.sleep(12)
+        after = claims(visitor).get("userSessionId")
+        print(f"   {tag}: visitor id before={before} after={after}; now {visitor.current_url}")
+        return before, after
+
+    # control: does a normal registration keep the visitor id? If not, the check can't tell.
+    c_before, c_after = attempt("refresh-control", corrupt=False)
+    if not c_before or c_after != c_before:
+        pytest.skip(f"Blocked: a normal registration already changes the visitor id "
+                    f"({c_before} -> {c_after}), so a failed refresh can't be measured this way")
+    before, after = attempt("refresh", corrupt=True)
+    tr.check(1410, before and after == before,
+             f"register: after a failed refresh the visitor id changed ({before} -> {after}); "
+             "a normal registration keeps it")
+    tr.done()
+
+
+@pytest.mark.testrail(1412, suite=8)
+def test_19b_no_redirect_loop_two_tabs(driver, ready, visitor, tr):
+    """C1412 / CONST-2359: a second tab taking another session grant must not make tab 1 bounce."""
+    try:
+        assert put_rules(driver, sid("C"), registrationRequired=True, authType="EMAIL_ONLY")["status"] == 200
+        email, state, detail = register(visitor, "A", "tab1")
+        assert state == "success", f"precondition: registration for A {state}: {detail}"
+        tab1 = visitor.current_window_handle
+        visitor.switch_to.new_window("tab")
+        _, state_c, detail_c = register(visitor, "C", "tab2")
+        assert state_c == "success", f"precondition: registration for C {state_c}: {detail_c}"
+        visitor.switch_to.window(tab1)
+        visitor.get(portal(f"/session/{sid('A')}?isNewSession=true"))
+        seen, end = [visitor.current_url], time.time() + 25
+        while time.time() < end:
+            url = visitor.current_url
+            if url != seen[-1]:
+                seen.append(url)
+            time.sleep(0.3)
+        bounces = sum(1 for u in seen if "/register" in u)
+        print(f"   tab 1 URLs over 25 s: {seen}")
+        tr.check(1412, len(seen) <= 3 and bounces <= 1,
+                 f"tab 1 kept navigating ({len(seen)} URLs, {bounces} visits to the access page): {seen[:6]}")
+    finally:
+        baseline(driver)
+    tr.done()
+
+
+@pytest.mark.testrail(1397)
+def test_26_level_switch_refreshes_settings(driver, base_url, ready, tr):
+    """C1397 / CONST-2348: after switching to Session level, the page must not keep (and re-save)
+    the portal settings the backend just turned off."""
+    try:
+        for k in ("A", "B"):
+            api(driver, "DELETE", rules_url(sid(k)))
+        set_level(driver, "PORTAL")
+        adm._open(driver, base_url)
+        if not rf.is_on(driver, rf.REG_BLOCK):
+            rf.set_registration(driver, True)
+            adm._save_next(driver)
+            adm._open(driver, base_url)
+        assert branding(driver).get("registrationLevel") == "PORTAL", "precondition: portal not at PORTAL level"
+        vl.dismiss_toast(driver)
+        rf.click_switch(driver, rf.LEVEL_BLOCK)
+        rf.confirm_dialog(driver)
+        rf.confirm_click(driver, "Switch to session level")
+        time.sleep(5)
+        b = branding(driver)
+        backend_reg = bool((b.get("portalAccessRules") or {}).get("registrationRequired"))
+        ui_reg = ui.exists(driver, rf.REG_BLOCK) and rf.is_on(driver, rf.REG_BLOCK)
+        print(f"   after the switch (no reload): backend level={b.get('registrationLevel')} "
+              f"registrationRequired={backend_reg}; page shows Registration ON={ui_reg}")
+        tr.check(1397, not (ui_reg and not backend_reg),
+                 "SA3: the backend turned portal registration off, but the page still shows it ON")
+        if driver.find_elements(By.XPATH, rf.SAVE_NEXT):
+            adm._save_next(driver)
+            level = branding(driver).get("registrationLevel")
+            print(f"   Save & Next without reload -> level {level}")
+            tr.check(1397, level == "SESSION",
+                     f"SA3: Save & Next after the switch re-sent the stale settings; the portal is back at {level}")
+    finally:
+        baseline(driver)
+    tr.done()
+
+
+@pytest.mark.testrail(1400)
+def test_27_session_load_error_message(driver, ready, tr):
+    """C1400 / CONST-2353: a failed access-rules load must not leave Save enabled with a wrong message."""
+    try:
+        vl.block_urls(driver, ["*access-rules*"])
+        open_session_tab(driver, "A")
+        alerts = [e.text.strip() for e in driver.find_elements(By.CSS_SELECTOR, ".ant-alert")
+                  if e.is_displayed() and e.text.strip()]
+        save = driver.find_elements(By.XPATH, rf.SESSION_SAVE)
+        save_enabled = bool(save) and save[0].is_enabled()
+        toast = session_save(driver) if save_enabled else None
+        print(f"   load blocked: alerts={alerts} save enabled={save_enabled} toast={toast!r}")
+        tr.check(1400, not save_enabled or any("load" in a.lower() or "error" in a.lower() for a in alerts),
+                 f"SA8: the rules failed to load, yet Save is enabled with no load error (alerts {alerts})")
+        tr.check(1400, "another session" not in (toast or "").lower(),
+                 f"SA8: Save after a failed load says {toast!r}")
+    finally:
+        vl.block_urls(driver, [])
+        baseline(driver)
+    tr.done()
+
+
+@pytest.mark.testrail(1401)
+def test_28_session_users_list(driver, ready, tr):
+    """C1401 / CONST-2355: the admin should list the session's registered users."""
+    users = api(driver, "GET", f"{S['attendees_api']}/session/{sid('A')}/users")["body"]
+    rows = users if isinstance(users, list) else (users or {}).get("data") or []
+    emails = [u.get("email") for u in rows if isinstance(u, dict) and u.get("email")]
+    assert emails, f"precondition: session A has no registered users ({str(users)[:200]})"
+    open_session_tab(driver, "A")
+    texts = [driver.find_element(By.TAG_NAME, "body").text]
+    for label in ("Users", "Registered Users", "Registrations", "Attendees"):
+        tabs = driver.find_elements(By.XPATH, rf.tab(label))
+        if tabs:
+            ui.js_click(driver, tabs[0])
+            time.sleep(4)
+            texts.append(driver.find_element(By.TAG_NAME, "body").text)
+    shown = [e for e in emails if any(e in t for t in texts)]
+    print(f"   {len(emails)} registered users via API; shown in the admin: {len(shown)}")
+    tr.check(1401, shown, f"SA11: none of session A's {len(emails)} registered users is listed in the admin")
+    tr.done()
+
+
+@pytest.mark.testrail(1402, 1403, 1404)
+def test_29_admin_setup_needed():
+    """C1402-C1404 need setup the suite's portal does not have yet (see SESSION_REGISTRATION_JIRA_AUDIT.md)."""
+    pytest.skip("Blocked: needs the session-mode Metrics report (C1402, CONST-2324), session domain/IP rules "
+                "and special access tokens (C1403, CONST-2323) and session Live Registration approval "
+                "(C1404, CONST-2322) configured on the dev portal; their admin screens are not automated yet")
+
+
+@pytest.mark.testrail(1411, suite=8)
+def test_30_ip_restricted_access_pages():
+    """C1411 / CONST-2365 needs an IP allowlist that excludes the runner's IP."""
+    pytest.skip("Blocked: needs an IP-restricted Session-level portal; enabling it on the suite's portal "
+                "would also lock out the runner, so this stays manual until a second portal is set up")
 
 
 def test_99_restore_baseline(driver, ready):
