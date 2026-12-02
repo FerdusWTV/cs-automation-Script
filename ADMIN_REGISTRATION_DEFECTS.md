@@ -37,6 +37,12 @@ All file paths are relative to `wtv.sharestudio2.0/`.
 | A12 | Session registration loads only the default language's fields | Session level | Source | High | C1359 |
 | A13 | Password-only login: the password request is fire-and-forget | Registration Access | Source | Medium | — |
 | A14 | Page crashes if branding returns `registrationInputs: null` | Registration Access | Source | Low | — |
+| A15 | [CONST-2337] Removing a conditional sub-field in an additional language edits the **default** language instead | Multi-language | Source | High | C1316, C1317 |
+| A16 | [CONST-2338] Default-language labels in non-Latin scripts get an empty `inputName`; accented letters are dropped | Multi-language | Source (key code re-run) | High | C1319 |
+| A17 | [CONST-2339] Additional-language `inputName` keeps dots and brackets (`Org. name` → `org.Name`) | Multi-language | Source (key code re-run) | Medium | C1319 |
+| A18 | [CONST-2340] An additional-language field labelled First Name / Last Name / Email can't be removed, and the portal drops it | Multi-language | Source | Medium | C1316 |
+| A19 | [CONST-2341] Registration off / invite-only clears only the default language's fields; other languages keep theirs | Multi-language | Source | Medium | C1316, C1321, C1359 |
+| A20 | [CONST-2342] Fields of a removed language, or of a language that became the default, stay hidden and are re-saved | Multi-language | Source | Medium | C1314, C1317 |
 
 Checked and **not** a defect on dev: portal settings do not leak into another portal
 during in-app navigation (C1282 passed), the level switch cannot be double-submitted
@@ -284,7 +290,167 @@ path does not.
 
 ---
 
+## Multi-language review (code only, 1 Dec 2026)
+
+A15–A20 come from reading the code at `4289f161` (admin) and `2996a133` (portal). The
+browser was not used. For A16 and A17, the two key functions were re-run on the labels
+shown, so those outputs are exact. Setup for all of them: a portal with default
+language **en** and additional language **es** (Language & ECDN), and *Registration
+Required* on. The attendee portal builds a non-default language's form from the three
+core fields of `registrationInputs` plus `registrationInputForLanguage[locale]`, minus
+any core names (`wtv.sharestudio-portal` `useRegistrationScope.js` L67-71).
+
+---
+
+## A15. Removing a conditional sub-field in an additional language edits the default language
+
+**Jira:** [CONST-2337](https://mediafrontier.atlassian.net/browse/CONST-2337)
+
+**Where:** `Registration.js` L155-170. The sub-field branch (`conditionalFieldKey` set) always
+reduces over `registrationInputs`, the default-language list, and returns before the
+`isDefaultLanguageSelected` check. Adding a sub-field is language-aware (L134), but removing
+one is not.
+
+**Steps to reproduce**
+1. Select **en**. Add a Conditional-select `Type` with options `A, B`. Under `A`, add the sub-field `Detail`.
+2. Select **es**. Add a Conditional-select `Tipo` with options `A, B`. Under `A`, add `Detalle`.
+3. Still in **es**, click **+** next to `Detalle` to remove it.
+
+**Expected:** `Detalle` is removed from the Spanish list. English is unchanged.
+**Actual (source):** `Detalle` stays. English loses `Detail`, because every conditional
+field with option `A` in the default list loses the sub-field at the same index (A1).
+**Save & Next** then saves both mistakes.
+
+---
+
+## A16. Non-Latin default-language labels get an empty `inputName`
+
+**Jira:** [CONST-2338](https://mediafrontier.atlassian.net/browse/CONST-2338)
+
+**Where:** `Registration.js` L122 uses `makeValidObjectKeyFromText`
+(`custom/functions/index.js` L12-22). It removes every character outside `[a-zA-Z0-9 ]`.
+
+| Label | inputName (default language) |
+|---|---|
+| `国家` (country), `年龄` (age), `Страна` | `""` |
+| `País` | `pas` |
+| `Société` | `socit` |
+| `Größe` | `gre` |
+
+**Steps to reproduce**
+1. Portal with default language **zh** (or ru, ja, ar).
+2. In Registration Access, add the Text fields `国家` and `年龄`, both required. Save & Next.
+3. Check the branding PUT. Then open the attendee registration page.
+
+**Expected:** each field has its own non-empty key.
+**Actual (source):**
+- Both fields are saved with `inputName: ""`.
+- On the portal, both inputs are bound to the same react-hook-form name, so the second
+  answer overwrites the first.
+- The registrant's data is stored under an empty key.
+
+Latin-script languages (es/fr/de) get mangled keys, which still work but don't read well.
+
+---
+
+## A17. Additional-language `inputName` keeps dots and brackets
+
+**Jira:** [CONST-2339](https://mediafrontier.atlassian.net/browse/CONST-2339)
+
+**Where:** `Registration.js` L103 and L137 use `String.prototype.toCamelCase`
+(`custom/prototypes/StringPrototype.js` L2-4). It only removes whitespace.
+
+| Label (es) | inputName |
+|---|---|
+| `Org. name` | `org.Name` |
+| `Empresa (opcional)` | `empresa(opcional)` |
+| `Nº empleados` | `nºEmpleados` |
+
+**Expected:** a plain key, the same one the default language would get (see A7).
+**Actual (source):** react-hook-form treats `.` in a field name as a nested path. On the
+portal, `org.Name` is therefore registered as `{ org: { Name } }`, so `optionalFields`
+contains a nested object. The yup schema is keyed by the flat name `org.Name`, so the
+required check looks in the wrong place. The validation part is likely but has not been
+reproduced. Brackets and `º` go into the stored keys unchanged.
+
+---
+
+## A18. An additional-language field labelled First Name / Last Name / Email is stuck and invisible
+
+**Jira:** [CONST-2340](https://mediafrontier.atlassian.net/browse/CONST-2340)
+
+**Where:**
+- Admin: `Registration.js` L137 (`toCamelCase`) turns `First Name` into `firstName` and `Email` into `email`.
+- Admin: L247 hides the remove button for those three names in every language.
+- Portal: `useRegistrationScope.js` L70 filters those names out of the additional-language list.
+
+**Steps:** select **es** › add a Text field labelled `Email` (or `First Name`) › Save & Next
+› reload › select **es**.
+**Expected:** either the label is refused (it duplicates a core field) or the field can be removed.
+**Actual (source):** the field is saved and has no remove button. The attendee never sees
+it, because the portal drops it. Turning registration off doesn't clear it either (A19),
+so it can't be removed from the admin UI at all.
+
+---
+
+## A19. Registration off / invite-only clears only the default language's fields
+
+**Jira:** [CONST-2341](https://mediafrontier.atlassian.net/browse/CONST-2341)
+
+**Where:**
+- Portal: `UserManagement/Utils/helper.js` L37 sends `registrationInputs: []` when registration
+  is off or invite-only, but L71-73 still PUTs `registrationInputForLanguage` unchanged.
+- Session: `SessionRegistration/Utils/helper.js` `buildSessionFieldsByLanguage` L225-231 does the same.
+
+**Steps:** portal with saved English `Company` and Spanish `Empresa` › turn *Registration
+Required* off › Save & Next › turn it back on › reload.
+**Expected:** both languages behave the same way. Either both lists are kept or both are cleared.
+**Actual (source):**
+- English is back to the three core fields, because `Company` was cleared.
+- Spanish still has `Empresa`.
+- The `es` attendee form asks for a field the `en` form no longer asks for.
+
+---
+
+## A20. Fields of removed languages, or of a new default language, stay hidden and are re-saved
+
+**Jira:** [CONST-2342](https://mediafrontier.atlassian.net/browse/CONST-2342)
+
+**Where:**
+- `Registration.js` L55-57: the selector lists only the portal's current languages.
+- L49 and L228: the default language always edits `registrationInputs`.
+- `helper.js` L71-73 re-PUTs the whole `registrationInputForLanguage` map on every save.
+
+**Steps to reproduce**
+1. Save Spanish `Empresa`. In Language & ECDN, remove **es**. In Registration Access, click Save & Next.
+   - **Expected:** the Spanish list is dropped, or the admin is told it still exists.
+   - **Actual (source):** `es: [Empresa]` can't be seen or deleted and is re-sent on every
+     save. Adding **es** back later brings `Empresa` back.
+2. Alternatively, change the default language from **en** to **es**.
+   - **Actual (source):** the **es** entry shows `registrationInputs`, which holds the English
+     labels, and the saved `es: [Empresa]` list is hidden.
+   - **en** is now an additional language with no list of its own, so the English attendee
+     page loses its extra fields (portal L67-71).
+   - Nothing moves the lists across when the default language changes.
+
+---
+
 ## Minor notes (no case)
+
+- `Registration.js` L35 and L49: on the first render `selectedLanguage` is `''`, so the
+  builder briefly shows an empty additional-language list before the effect selects the
+  default language.
+- `Registration.js` L55-56: if branding lists the default language among
+  `portalSelectedLanguages` too, it appears twice in *Select Language*.
+- `Registration.js` L178-181: removing a field from an additional language mutates the redux
+  object in place (`splice` and `delete`) and passes the same reference back (see A8).
+- `Registration.js` L91: `registrationInputs?.['conditionalValues']` reads a property of an
+  array, so it is always `undefined`. It is harmless, but it shows the intended "keep the
+  existing sub-fields" logic doesn't work.
+- `BrandingCheckUpdateMode.js` L127-143: `registrationInputForLanguage` is only written when
+  branding has `portalAccessRules`. Moving straight from a portal with Spanish fields to one
+  without rules could therefore keep the first portal's Spanish list. This is possible but
+  unconfirmed; C1282 passed for the case the suite exercises.
 
 - `Registration.js` L209: the language Select has `data-testid="template-style"` (copy-paste).
 - `Registration.js` L259 and L288: remove buttons on conditional fields and sub-fields are

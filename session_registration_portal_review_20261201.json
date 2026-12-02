@@ -1,0 +1,58 @@
+[
+ {
+  "case_id": 1374,
+  "suite_id": 8,
+  "status_id": 4,
+  "comment": "Code review of portal develop @ 6f00198c (PR #1104), not executed in a browser. Possible SP3: the CTA register-vs-login choice needs accessRules.registrationRequired, which the contract does not promise. SP6: CTA labels are untranslated in the non-English locales. Needs a browser run on a SESSION portal. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2358, CONST-2361"
+ },
+ {
+  "case_id": 1375,
+  "suite_id": 8,
+  "status_id": 5,
+  "comment": "Code review of portal develop @ 6f00198c (PR #1104), not executed in a browser. SP2: useSessionRegistrationFields returns a new [] each render while fields load, so setSchema runs again each render and the register page re-renders in a loop (all 3 themes). See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2357"
+ },
+ {
+  "case_id": 1377,
+  "suite_id": 8,
+  "status_id": 1,
+  "comment": "Code review of portal develop @ 6f00198c (PR #1104), not executed in a browser. useRegistrationScope filters RESERVED_SESSION_FIELD_NAMES out of the admin's custom list, so the core First Name/Last Name/Email render once. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": ""
+ },
+ {
+  "case_id": 1381,
+  "suite_id": 8,
+  "status_id": 5,
+  "comment": "Code review of portal develop @ 6f00198c (PR #1104), not executed in a browser. Still open: R6 (the injected password field becomes yup.mixed().nullable(), so it is not required in the form). See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2332"
+ },
+ {
+  "case_id": 1383,
+  "suite_id": 8,
+  "status_id": 5,
+  "comment": "Code review of portal develop @ 6f00198c (PR #1104), not executed in a browser. SP8: parseSessionAccessError extracts missingFields and useSessionAuthOutcome stores them, but no theme highlights those inputs (contract 3.8). See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2363"
+ },
+ {
+  "case_id": 1384,
+  "suite_id": 8,
+  "status_id": 4,
+  "comment": "Code review of portal develop @ 6f00198c (PR #1104), not executed in a browser. Possible SP3: canRegister depends on accessRules.registrationRequired ('observed, not in the contract'). If it is absent, every session redirects to login. Needs backend confirmation. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2358"
+ },
+ {
+  "case_id": 1385,
+  "suite_id": 8,
+  "status_id": 5,
+  "comment": "Code review of portal develop @ 6f00198c (PR #1104), not executed in a browser. SP1: CustomPageGuard reads cookies.access_token (the real key is <portalID>__access_token), so on a SESSION portal it mints an anonymous token and overwrites the visitor's grant. After opening a custom page, the granted session is locked again. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2356"
+ },
+ {
+  "case_id": 1393,
+  "suite_id": 8,
+  "status_id": 5,
+  "comment": "Code review of portal develop @ 6f00198c (PR #1104), not executed in a browser. SP6: all 13 sessionAccess.* strings are English in es/de/fr/ja (checked by script; the review saw the same in all 11 non-English locales), and session.Back to sessions exists only in en. SP5: the 403 redirect drops the locale prefix. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2360, CONST-2361"
+ }
+]

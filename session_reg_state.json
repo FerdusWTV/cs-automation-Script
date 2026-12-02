@@ -1,0 +1,27 @@
+{
+ "portal_id": "6b0efc2bf59323690e73168b",
+ "org_id": "689486e0b03abd51eb5b44ec",
+ "client_id": "6894aa5bb03abd51eb5b44ed",
+ "attendee_url": "https://connectstudio-portal-dev.world-television.com/6b0efc2bf59323690e73168b",
+ "branding_api": "https://api-dev.world-television.com/branding/api/v1/branding",
+ "session_api": "https://api-dev.world-television.com/session_management/api/v1",
+ "attendees_api": "https://api-dev.world-television.com/atnd/api/v1",
+ "sessions": {
+  "A": {
+   "title": "SR A email-only",
+   "admin_url": "https://connectstudio-admin-dev.world-television.com/6b0efc2bf59323690e73168b/session/6b0efc88c801796f334e2790?isNewSession=true",
+   "id": "6b0efc88c801796f334e2790"
+  },
+  "B": {
+   "title": "SR B password-only",
+   "admin_url": "https://connectstudio-admin-dev.world-television.com/6b0efc2bf59323690e73168b/session/6b0efc9fc801796f334e2796?isNewSession=true",
+   "id": "6b0efc9fc801796f334e2796"
+  },
+  "C": {
+   "title": "SR C open",
+   "admin_url": "https://connectstudio-admin-dev.world-television.com/6b0efc2bf59323690e73168b/session/6b0efcb4c801796f334e279c?isNewSession=true",
+   "id": "6b0efcb4c801796f334e279c"
+  }
+ },
+ "homepage_api": "https://api-dev.world-television.com/homepage/api/v1/org/689486e0b03abd51eb5b44ec/client/6894aa5bb03abd51eb5b44ed/portal/6b0efc2bf59323690e73168b"
+}

@@ -76,3 +76,11 @@ Bare numeric IDs are written to TestRail as `<FILE>#<n>`, e.g. `REGISTRATION_DEF
 |---|---|---|
 | R20 | Admin Registration Access, dev (09_admin_registration_test.py) | `testrail_reports/run20_*.html` |
 | R21 | Portal registration code review, suite 8 (manual) | `testrail_reports/run21_*.html` |
+| R26 | Admin registration multi-language code review, suite 7 (no browser; 8 cases Retest, A7/A8/A12/A15–A20, Jira CONST-2337–2342) | `testrail_reports/run26_*.html`; shareable page https://claude.ai/artifact/HxYB8oei6kPjp67A7wXq8D |
+
+A shareable copy of any report: `python testrail_report.py <run id> --artifact "<page name>"` also writes
+`<stem>_artifact.html` (the same page without the document wrapper), which Claude publishes as a
+private claude.ai page that can then be shared from its Share menu.
+
+`testrail_reports/` and `testrail_results/` are git-ignored and a cleanup can delete them;
+rebuild any report with `python testrail_report.py <run id>`.

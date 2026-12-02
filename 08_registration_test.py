@@ -436,8 +436,12 @@ def test_24_portal_pages_closed_on_session_level_portal(driver, session_page, tr
             WebDriverWait(driver, 20).until(lambda d: f"/{page}" not in d.current_url)
         except Exception:
             pass
-        tr.check(1387, "/home" in driver.current_url,
-                 f"/{page} on a SESSION-level portal ended on {driver.current_url}, expected /home")
+        # The guard sends these to /home; a portal whose homepage is off forwards /home on to
+        # its first page (/session, a custom page, ...), so "left the page" is the contract.
+        url = driver.current_url
+        tr.check(1387, f"/{page}" not in url and "/portal-status" not in url
+                 and not driver.find_elements(By.CSS_SELECTOR, "input[name='email']"),
+                 f"/{page} on a SESSION-level portal ended on {url} (still a portal {page} form)")
     tr.done()
 
 

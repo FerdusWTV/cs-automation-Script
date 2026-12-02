@@ -1,0 +1,72 @@
+[
+ {
+  "case_id": 1350,
+  "suite_id": 7,
+  "status_id": 5,
+  "comment": "Code review of admin develop @ 4289f161 (PR #980), not executed in a browser. SA9: the Iberdrola exclusion reads webcast.isIberdrola, which is never set (it is on webcast.data), so hiding the tab relies only on the isNewSession query. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2354"
+ },
+ {
+  "case_id": 1353,
+  "suite_id": 7,
+  "status_id": 5,
+  "comment": "Code review of admin develop @ 4289f161 (PR #980), not executed in a browser. SA3: RegistrationLevelSwitch dispatches only registrationLevel, so the portal options the backend turned off stay stale in redux. SA4: portal saves never reload branding (contract 2.1), so a later session save silently flips the portal back to SESSION. SA1 also applies on switching back. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2345, CONST-2348, CONST-2349"
+ },
+ {
+  "case_id": 1356,
+  "suite_id": 7,
+  "status_id": 5,
+  "comment": "Code review of admin develop @ 4289f161 (PR #980), not executed in a browser. SA2: readSessionFields(...).catch(()=>[]), so a failed field load and then Save overwrites the custom fields with the 3 defaults. SA5: Password-only can be saved with no password ever set. SA8: a failed rules GET leaves Save enabled with a wrong 'belongs to another session' error. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2346, CONST-2347, CONST-2353"
+ },
+ {
+  "case_id": 1357,
+  "suite_id": 7,
+  "status_id": 5,
+  "comment": "Code review of admin develop @ 4289f161 (PR #980), not executed in a browser. SA6: all options off sends DELETE access-rules instead of sessionLevelRegistration:false, so the stored rules are lost (contract 2.2 says false keeps them). See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2351"
+ },
+ {
+  "case_id": 1358,
+  "suite_id": 7,
+  "status_id": 5,
+  "comment": "Code review of admin develop @ 4289f161 (PR #980), not executed in a browser. SA1: the session's sessionLevelRegistration flag from GET is never read. After PORTAL->SESSION the backend has turned the flag off, but the tab shows Registration/Login ON, so an open session looks protected. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2345"
+ },
+ {
+  "case_id": 1359,
+  "suite_id": 7,
+  "status_id": 5,
+  "comment": "Code review of admin develop @ 4289f161 (PR #980), not executed in a browser. Still open: A12 (only the default language's fields are read, useSessionAccessRules.js:76). Possible SA-related loss of other languages if additional-fields-multilanguage replaces rather than merges. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "A12"
+ },
+ {
+  "case_id": 1360,
+  "suite_id": 7,
+  "status_id": 5,
+  "comment": "Code review of admin develop @ 4289f161 (PR #980), not executed in a browser. SA7: a false 'unsaved' prompt after the Invitees sub-tab loads (invitees live in the compared slice), and edits are lost with no prompt when switching webcast tabs (TabPanel unmounts). See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": "CONST-2352"
+ },
+ {
+  "case_id": 1361,
+  "suite_id": 7,
+  "status_id": 1,
+  "comment": "Code review of admin develop @ 4289f161 (PR #980), not executed in a browser. The slice is reset before each fetch, the currentSessionRef plus cancelled flag drop late responses, and Save refuses when form.sessionId differs. Settings cannot leak between sessions in source. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": ""
+ },
+ {
+  "case_id": 1362,
+  "suite_id": 7,
+  "status_id": 1,
+  "comment": "Code review of admin develop @ 4289f161 (PR #980), not executed in a browser. validateAccessRules rejects a typed password shorter than MIN_PASSWORD_LENGTH. (An EMPTY password is not rejected; that is SA5, filed under C1356.) See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": ""
+ },
+ {
+  "case_id": 1363,
+  "suite_id": 7,
+  "status_id": 1,
+  "comment": "Code review of admin develop @ 4289f161 (PR #980), not executed in a browser. getAccessAdvisory shows the invite-only advisory when invited is on and there are no invitees; it does not block Save, as intended. See SESSION_REGISTRATION_DEFECTS.md.",
+  "defects": ""
+ }
+]

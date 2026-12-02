@@ -118,24 +118,43 @@ def defect_map(folder=HERE):
 
 # ----------------------------------------------------------------- data
 
+JIRA_URL = os.getenv("JIRA_URL", "https://mediafrontier.atlassian.net").rstrip("/")
+JIRA_KEY = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b")
+# Lines testrail_upload adds that other report columns already show.
+_NOISE = ("Known defect ", "Covered by:", "Filed in Jira:")
+
+
 def _merge_defects(result_field, from_files):
-    """Defects on the TestRail result (e.g. Jira keys) first, then the *DEFECTS*.md entries."""
+    """Defects on the TestRail result (e.g. Jira keys) first, then the *DEFECTS*.md entries.
+
+    A Jira key already named in a *DEFECTS*.md entry's title ('[CONST-2337] ...') is shown
+    once, on that entry, instead of again on its own.
+    """
     out = [{"id": ref.strip(), "title": "", "file": "TestRail result"}
            for ref in str(result_field or "").split(",") if ref.strip()]
     for d in from_files:
         file_ref = d["id"] if any(ch.isalpha() for ch in d["id"]) else f"{d['file'].rsplit('.', 1)[0]}#{d['id']}"
-        out = [o for o in out if o["id"] not in (file_ref, d["id"])]
+        named = set(JIRA_KEY.findall(d.get("title", "")))
+        out = [o for o in out if o["id"] not in (file_ref, d["id"]) and o["id"] not in named]
         out.append(d)
     return out
 
 
-def _reason(comment):
-    """The 'Failure:' block of a result comment written by testrail_upload."""
+def _reason(comment, header=None):
+    """Why a case did not pass: the 'Failure:' block testrail_upload writes, otherwise the
+    comment minus the run-wide header and the lines other columns already show."""
     if not comment:
         return ""
     m = re.search(r"Failure:\s*\n(.*?)(?:\n\s*\n|\Z)", comment, re.S)
-    text = m.group(1) if m else comment
-    return "; ".join(l.strip().lstrip("- ").strip() for l in text.splitlines() if l.strip())[:700]
+    if m:
+        text = m.group(1)
+    else:
+        paras = [p.strip() for p in re.split(r"\n\s*\n", comment) if p.strip()]
+        if header and len(paras) > 1 and paras[0] == header:
+            paras = paras[1:]
+        text = "\n".join(paras)
+    lines = [l.strip().lstrip("- ").strip() for l in text.splitlines()]
+    return "; ".join(l for l in lines if l and not l.startswith(_NOISE))[:700]
 
 
 def collect(run_id):
@@ -154,31 +173,63 @@ def collect(run_id):
 
     cases = {c["id"]: c for c in api.get_all(f"get_cases/{project}&suite_id={suite_id}", "cases")}
     tests = api.get_all(f"get_tests/{run_id}", "tests")
-    latest = {}
+    # Every result, not just the latest: a later one may only add a Jira key ("Filed in
+    # Jira: ...") and must not hide the reason posted before it.
+    history = {}
     for res in api.get_all(f"get_results_for_run/{run_id}", "results"):
-        if res["test_id"] not in latest or res["id"] > latest[res["test_id"]]["id"]:
-            latest[res["test_id"]] = res
+        history.setdefault(res["test_id"], []).append(res)
+    for results in history.values():
+        results.sort(key=lambda r: r["id"])
+    # The shared first paragraph (testrail_upload's --comment) says nothing about one case.
+    firsts = [re.split(r"\n\s*\n", (r.get("comment") or "").strip())[0]
+              for results in history.values() for r in results if r.get("comment")]
+    header = max(set(firsts), key=firsts.count) if len(firsts) > 1 and firsts.count(
+        max(set(firsts), key=firsts.count)) > 1 else None
     defects = defect_map()
 
     rows = []
     for t in tests:
         case = cases.get(t["case_id"], {})
-        res = latest.get(t["id"], {})
+        results = history.get(t["id"], [])
+        reasons = list(dict.fromkeys(filter(None, (_reason(r.get("comment"), header) for r in results))))
+        refs = ", ".join(r["defects"] for r in results if r.get("defects"))
         rows.append({
             "case_id": t["case_id"], "title": t["title"], "status_id": t["status_id"],
             "status": STATUS.get(t["status_id"], str(t["status_id"])),
             "section": path(case.get("section_id")),
-            "reason": _reason(res.get("comment")) if t["status_id"] != PASSED else "",
-            "defects": _merge_defects(res.get("defects"), defects.get(t["case_id"], []))
+            "reason": "; ".join(reasons)[:900] if t["status_id"] != PASSED else "",
+            "defects": _merge_defects(", ".join(dict.fromkeys(x.strip() for x in refs.split(",") if x.strip())),
+                                      defects.get(t["case_id"], []))
             if t["status_id"] != PASSED else [],
-            "tested_on": res.get("created_on"),
+            "tested_on": results[-1].get("created_on") if results else None,
         })
+    # A sentence every problem case shares ("Automated: 09_... (run 5)") is said once, as
+    # the table's note, rather than in every row.
+    common = []
+    bad = [r for r in rows if r["status_id"] in PROBLEM and r["reason"]]
+    if len(bad) >= 3:
+        parts = [r["reason"].split("; ") for r in bad]
+        common = [p for p in parts[0] if all(p in other for other in parts[1:])]
+        for r in bad:
+            r["reason"] = "; ".join(p for p in r["reason"].split("; ") if p not in common)
     in_run = {r["case_id"] for r in rows}
     touched = {cases[c]["section_id"] for c in in_run if c in cases}
     not_run = [{"case_id": c["id"], "title": c["title"], "section": path(c["section_id"])}
                for c in cases.values() if c["section_id"] in touched and c["id"] not in in_run]
     return {"run": run, "suite": suite, "rows": rows, "not_run": sorted(not_run, key=lambda r: r["case_id"]),
-            "base": api.url}
+            "base": api.url, "common_reason": "; ".join(common)}
+
+
+def _title(d):
+    """A defect title as plain text: no markdown, no leading '[KEY]' (the label shows it)."""
+    t = re.sub(r"^\[[A-Z][A-Z0-9]+-\d+\]\s*", "", d.get("title", ""))
+    return t.replace("**", "").replace("`", "")
+
+
+def _defect_label(d):
+    """'A15 / CONST-2337' when the defect's title names its Jira key, else the id."""
+    keys = [k for k in JIRA_KEY.findall(d.get("title", "")) if k != d["id"]]
+    return " / ".join([d["id"], *keys])
 
 
 # ----------------------------------------------------------------- rendering
@@ -225,6 +276,17 @@ def _defect_index(rows):
     return sorted(out.values(), key=lambda e: (e["defect"]["file"], _natural(e["defect"]["id"])))
 
 
+def _attention_title(bad):
+    """'Failed and blocked' only when that is what the list holds, e.g. 'Retest (8)'."""
+    names = [STATUS.get(s, str(s)) for s in sorted({r["status_id"] for r in bad}, key=[FAILED, 8, 9, BLOCKED, RETEST].index)]
+    return f"{' and '.join(names) if len(names) <= 2 else 'Needs attention'} ({len(bad)})"
+
+
+def _jira_links(escaped):
+    """Turn Jira keys in already-escaped HTML text into links."""
+    return JIRA_KEY.sub(lambda m: f'<a href="{JIRA_URL}/browse/{m.group(0)}">{m.group(0)}</a>', escaped)
+
+
 def _natural(text):
     return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", text)]
 
@@ -246,15 +308,20 @@ def _md(data, context):
     if context.get("env"):
         files = f"  ·  **Test files:** {', '.join(context['modules'])}" if context.get("modules") else ""
         lines.append(f"**Environment:** {context['env']}{files}")
+    if run.get("description"):
+        lines += ["", *[f"> {l}" if l.strip() else ">" for l in run["description"].splitlines()]]
     lines += ["", f"## Result: {_headline(rows)}", "",
               "| Section | Total | Passed | Failed | Blocked | Retest | Untested |", "|---|---:|---:|---:|---:|---:|---:|"]
     for name, s in sorted(_by_section(rows).items()):
         lines.append(f"| {name} | {s['total']} | {s[PASSED]} | {s[FAILED]} | {s[BLOCKED]} | {s[RETEST]} | {s[UNTESTED]} |")
     bad = [r for r in rows if r["status_id"] in PROBLEM]
     if bad:
-        lines += ["", "## Failed and blocked cases", "", "| Case | Status | Title | Why | Defect |", "|---|---|---|---|---|"]
+        lines += ["", f"## {_attention_title(bad)}", ""]
+        if data.get("common_reason"):
+            lines += [f"All of these: *{data['common_reason']}*", ""]
+        lines += ["| Case | Status | Title | Why | Defect |", "|---|---|---|---|---|"]
         for r in sorted(bad, key=lambda r: r["case_id"]):
-            d = "; ".join(f"{x['id']} ({x['file']})" if x["title"] else x["id"] for x in r["defects"]) or "—"
+            d = "; ".join(f"{_defect_label(x)} ({x['file']})" if x["title"] else x["id"] for x in r["defects"]) or "—"
             why = r["reason"].replace("|", "\\|") or "—"
             lines.append(f"| [C{r['case_id']}]({case_url}{r['case_id']}) | {r['status']} | {r['title']} | {why} | {d} |")
     index = _defect_index(rows)
@@ -262,8 +329,8 @@ def _md(data, context):
         lines += ["", "## Defects hit by this run", ""]
         for e in index:
             d = e["defect"]
-            label = f"{d['title']} — {d['file']}" if d["title"] else d["file"]
-            lines.append(f"- **{d['id']}** {label} — " + ", ".join(f"C{c}" for c in sorted(e["cases"])))
+            label = f"{_title(d)} — {d['file']}" if d["title"] else d["file"]
+            lines.append(f"- **{_defect_label(d)}** {label} — " + ", ".join(f"C{c}" for c in sorted(e["cases"])))
     untested = sorted((r for r in rows if r["status_id"] == UNTESTED), key=lambda r: r["case_id"])
     if untested:
         lines += ["", f"## In the run without a result ({len(untested)})", ""]
@@ -283,13 +350,16 @@ def _md(data, context):
 _CSS = """
 :root{--bg:#f7f7f8;--card:#fff;--text:#1c1d21;--muted:#5f6370;--line:#e3e4e8;--pass:#1f8a4c;--fail:#c8372d;
 --block:#6b7280;--accent:#2f5fd0;--chip:#eef0f4}
-@media (prefers-color-scheme:dark){:root{--bg:#141518;--card:#1d1f24;--text:#e9eaee;--muted:#a1a5b0;--line:#30333b;
---pass:#3fb872;--fail:#ef6b60;--block:#9aa0ab;--accent:#7da2ff;--chip:#272a31}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141518;--card:#1d1f24;--text:#e9eaee;
+--muted:#a1a5b0;--line:#30333b;--pass:#3fb872;--fail:#ef6b60;--block:#9aa0ab;--accent:#7da2ff;--chip:#272a31;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141518;--card:#1d1f24;--text:#e9eaee;--muted:#a1a5b0;--line:#30333b;
+--pass:#3fb872;--fail:#ef6b60;--block:#9aa0ab;--accent:#7da2ff;--chip:#272a31;color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);
 font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:1180px;margin:0 auto;padding:24px 16px 48px}
+main{max-width:1180px;margin:0 auto;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 10px}
 .meta{color:var(--muted);font-size:13px}.meta a{color:var(--accent)}
+.desc{margin:10px 0 0;padding:10px 12px;border-left:3px solid var(--accent);background:var(--card);font-size:13px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
 .kpi b{display:block;font-size:26px;line-height:1.2}.kpi span{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
@@ -307,7 +377,7 @@ details summary{cursor:pointer;font-weight:600}.scroll{overflow-x:auto}
 """
 
 
-def _html(data, context):
+def _html(data, context, fragment=False, title=None):
     run, rows, base = data["run"], data["rows"], data["base"]
     total, passed, failed, blocked, rate, count = _summary(rows)
     retest, untested_n = count.get(RETEST, 0), count.get(UNTESTED, 0)
@@ -320,10 +390,17 @@ def _html(data, context):
         meta.append(f"env <b>{e(context['env'])}</b>")
     if context.get("modules"):
         meta.append(e(", ".join(context["modules"])))
-    out = [f"<!doctype html><html lang=en><head><meta charset=utf-8>"
-           f"<meta name=viewport content='width=device-width,initial-scale=1'>"
-           f"<title>TestRail report R{run['id']}</title><style>{_CSS}</style></head><body><main>",
+    page_title = e(title or f"TestRail report R{run['id']}")
+    # fragment=True: no document wrapper, for publishing as a claude.ai Artifact page.
+    head = (f"<title>{page_title}</title><meta name=\"claude:viewport-fit-sides\" content=\"cover\">"
+            f"<style>{_CSS}</style><main>" if fragment else
+            f"<!doctype html><html lang=en><head><meta charset=utf-8>"
+            f"<meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<title>{page_title}</title><style>{_CSS}</style></head><body><main>")
+    out = [head,
            f"<h1>{e(run['name'])}</h1><div class=meta>{' · '.join(meta)}</div>",
+           (f"<p class=desc>{_jira_links(e(run['description'])).replace(chr(10), '<br>')}</p>"
+            if run.get("description") else ""),
            "<section class=card><div class=kpis>",
            f"<div class=kpi><b>{rate:.0f}%</b><span>pass rate (executed)</span></div>",
            f"<div class=kpi><b>{total}</b><span>cases run</span></div>",
@@ -350,14 +427,16 @@ def _html(data, context):
 
     bad = sorted((r for r in rows if r["status_id"] in PROBLEM), key=lambda r: r["case_id"])
     if bad:
-        out.append(f"<h2>Failed and blocked ({len(bad)})</h2><section class='card scroll'><table>"
+        note = (f"<p class=meta style='margin:0 0 8px'>All of these: {_jira_links(e(data['common_reason']))}</p>"
+                if data.get("common_reason") else "")
+        out.append(f"<h2>{e(_attention_title(bad))}</h2><section class='card scroll'>{note}<table>"
                    "<tr><th>Case</th><th>Status</th><th>Title / section</th><th>Why</th><th>Defect</th></tr>")
         for r in bad:
-            d = "<br>".join(f"<b>{e(x['id'])}</b> {e(x['title'])} <span class=sec>({e(x['file'])})</span>"
-                            if x["title"] else f"<b>{e(x['id'])}</b>" for x in r["defects"]) or "—"
+            d = "<br>".join(_jira_links(f"<b>{e(_defect_label(x))}</b> {e(_title(x))} <span class=sec>({e(x['file'])})</span>"
+                                        if x["title"] else f"<b>{e(x['id'])}</b>") for x in r["defects"]) or "—"
             out.append(f"<tr><td>{case(r['case_id'])}</td><td><span class='tag {r['status']}'>{r['status']}</span></td>"
                        f"<td>{e(r['title'])}<div class=sec>{e(r['section'])}</div></td>"
-                       f"<td class=why>{e(r['reason']) or '—'}</td><td>{d}</td></tr>")
+                       f"<td class=why>{_jira_links(e(r['reason'])) or '—'}</td><td>{d}</td></tr>")
         out.append("</table></section>")
 
     index = _defect_index(rows)
@@ -366,7 +445,8 @@ def _html(data, context):
                    "<tr><th>Defect</th><th>Title</th><th>File</th><th>Cases</th></tr>")
         for item in index:
             d = item["defect"]
-            out.append(f"<tr><td><b>{e(d['id'])}</b></td><td>{e(d['title'])}</td><td class=sec>{e(d['file'])}</td>"
+            out.append(f"<tr><td><b>{_jira_links(e(_defect_label(d)))}</b></td><td>{e(_title(d))}</td>"
+                       f"<td class=sec>{e(d['file'])}</td>"
                        f"<td>{', '.join(case(c) for c in sorted(item['cases']))}</td></tr>")
         out.append("</table></section>")
 
@@ -398,12 +478,16 @@ def _html(data, context):
     if context.get("html_report"):
         extra.append(f"pytest report {e(context['html_report'])}")
     out.append(f"<p class=meta>Generated {datetime.datetime.now():%Y-%m-%d %H:%M} by testrail_report.py"
-               f"{' · ' + ' · '.join(extra) if extra else ''}</p></main></body></html>")
+               f"{' · ' + ' · '.join(extra) if extra else ''}</p></main>" + ("" if fragment else "</body></html>"))
     return "".join(out)
 
 
-def build(run_id, out_dir=None, context=None):
-    """Write the report for TestRail run `run_id`; returns [html_path, md_path]."""
+def build(run_id, out_dir=None, context=None, artifact_title=None):
+    """Write the report for TestRail run `run_id`; returns [html_path, md_path].
+
+    With `artifact_title`, also writes `<stem>_artifact.html`: the same page without the
+    document wrapper, ready to publish as a shareable claude.ai Artifact under that title.
+    """
     context = context or {}
     data = collect(run_id)
     out_dir = out_dir or DEFAULT_OUT
@@ -414,7 +498,12 @@ def build(run_id, out_dir=None, context=None):
         fh.write(_html(data, context))
     with open(stem + ".md", "w", encoding="utf-8") as fh:
         fh.write(_md(data, context))
-    return [stem + ".html", stem + ".md"]
+    paths = [stem + ".html", stem + ".md"]
+    if artifact_title:
+        with open(stem + "_artifact.html", "w", encoding="utf-8") as fh:
+            fh.write(_html(data, context, fragment=True, title=artifact_title))
+        paths.append(stem + "_artifact.html")
+    return paths
 
 
 def main():
@@ -422,9 +511,11 @@ def main():
     parser.add_argument("run_id", type=int)
     parser.add_argument("--out", default=None, help=f"Output folder (default {DEFAULT_OUT})")
     parser.add_argument("--env", default=None, help="Environment label for the header (dev/prod)")
+    parser.add_argument("--artifact", metavar="TITLE", default=None,
+                        help="Also write <stem>_artifact.html (no document wrapper) to publish as a shareable page")
     args = parser.parse_args()
     context = {"env": args.env} if args.env else {}
-    for path in build(args.run_id, args.out, context):
+    for path in build(args.run_id, args.out, context, artifact_title=args.artifact):
         print(path)
 
 

@@ -276,6 +276,10 @@ pytest -v -s portal_test.py --env=dev --html=report.html --self-contained-html
 # Portal CRUD against a locally-running app
 pytest -v -s portal_test.py --base-url=http://localhost:3000
 
+# Session-level registration, admin + attendee (dev only).
+# Owns the dev portal "Automated Session Reg Portal"; see SESSION_REGISTRATION_TESTING.md
+..\venv\Scripts\pytest -v -s 10_session_registration_test.py --env=dev
+
 # Standalone cleanup (no test run) — deletes leftover "Automated Webcast *"
 python cleanup_webcasts.py
 ```
