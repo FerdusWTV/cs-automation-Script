@@ -119,6 +119,7 @@ def _chrome(window="1920,1080"):
 def driver():
     """The admin browser, shared by the whole ordered suite."""
     drv = _chrome()
+    STATE["admin_driver"] = drv
     yield drv
     drv.quit()
 
@@ -198,6 +199,8 @@ def _show_all_rows(driver):
 
 def _attendee_library(attendee, settle=8):
     _need_portal()
+    if not STATE.get("home_open") and STATE.get("admin_driver"):
+        _open_home_page(STATE["admin_driver"])
     assert STATE["attendee_url"], "Attendee URL not captured (test_04)."
     vl.portal_open(attendee, f"{STATE['attendee_url']}/video-library", settle)
 
@@ -302,6 +305,45 @@ def test_04_capture_attendee_url(driver, base_url):
                    if e.text.strip()] or False)
     STATE["attendee_url"] = links[0].rstrip("/")
     print(f"   Attendee URL: {STATE['attendee_url']}")
+    _open_home_page(driver)
+
+
+def _open_home_page(driver):
+    """A new portal shows the attendee 'not open yet' (/portal-status) until its home page has an
+    opening and closing date. Set them through the homepage API (multipart PUT, YYYY-MM-DD) so the
+    portal tests (70-83) can reach /video-library. Added 11 Dec 2026 after every portal test of the
+    full run landed on /portal-status."""
+    import datetime
+    import re
+    if STATE.get("home_open"):
+        return
+    pid = STATE["portal_id"]
+    _record_endpoints(driver)
+    org = client = None
+    b = _branding(driver) if STATE["branding_api"] else {}
+    org, client = b.get("organizationId") or b.get("orgId"), b.get("clientId")
+    if not (org and client):
+        for req in vl.requests(driver, "/client/"):
+            m = re.search(r"/org/([0-9a-f]{24})/client/([0-9a-f]{24})", req["url"])
+            if m:
+                org, client = m.groups()
+                break
+    if not (org and client) or not STATE["branding_api"]:
+        print(f"   WARNING: org/client ids not found (org={org}, client={client}); home page dates not set")
+        return
+    url = f"{STATE['branding_api'].split('/branding/')[0]}/homepage/api/v1/org/{org}/client/{client}/portal/{pid}"
+    hp = vl.api(driver, "GET", url)
+    body = hp["body"] if hp["status"] == 200 and isinstance(hp["body"], dict) else {}
+    today = datetime.date.today()
+    data = {k: body.get(k) for k in ("organizationId", "clientId", "eventName", "homepageButton",
+                                     "homepageButtonLink")}
+    data.update(organizationId=data["organizationId"] or org, clientId=data["clientId"] or client,
+                date=str(today - datetime.timedelta(days=1)), closingDate=str(today + datetime.timedelta(days=30)),
+                homepageActive=bool(body.get("homepageActive")), subTitle=body.get("subTitle") or "",
+                eventIntroduction=body.get("eventIntroduction") or "")
+    res = vl.api(driver, "PUT", url, form={"data": json.dumps(data)})
+    STATE["home_open"] = res["status"] in (200, 201)
+    print(f"   Home page dates set: {data['date']} .. {data['closingDate']} (status {res['status']})")
 
 
 # ----------------------- ADMIN: EMPTY PORTAL --------------

@@ -1212,9 +1212,12 @@ def test_35_email_password_register_then_login(driver, ready, visitor, tr):
         print(f"   after register: {visitor.current_url}; token={bool(token(visitor))}; direct entry={direct}")
         tr.check(1420, not direct, f"registration logged the visitor straight into C ({visitor.current_url}); "
                                    "matrix expects register, then login")
-        tr.check(1420, "/login" in visitor.current_url and not token(visitor),
-                 f"after registering: {visitor.current_url}, token kept={bool(token(visitor))}; d173a854 expects "
-                 "C's login page with no token")
+        # d173a854 does not store the register response: the visitor keeps only the anonymous
+        # portal token, which must carry no grant for C (11 Dec: was "no token", too strict).
+        granted = c in (claims(visitor).get("sessionGrants") or {})
+        tr.check(1420, "/login" in visitor.current_url and not granted,
+                 f"after registering: {visitor.current_url}, grant for C stored={granted}; d173a854 expects "
+                 "C's login page with no grant stored")
         fresh(visitor)
         url, msg = session_login(visitor, "C", email, password)
         time.sleep(4)
@@ -1252,9 +1255,12 @@ def test_36_single_password_register_and_login(driver, ready, visitor, tr):
         tr.check(1421, any(200 <= x < 300 for x in st), f"registration API {st}")
         tr.check(1421, "went wrong" not in msg.lower(), f"successful registration showed {msg!r} (SP11)")
         print(f"   after register: {visitor.current_url}; token={bool(token(visitor))}")
-        tr.check(1421, "/login" in visitor.current_url and not token(visitor),
-                 f"after registering: {visitor.current_url}, token kept={bool(token(visitor))}; d173a854 expects "
-                 "B's login page with no token")
+        # d173a854 does not store the register response: the visitor keeps only the anonymous
+        # portal token, which must carry no grant for B (11 Dec: was "no token", too strict).
+        granted = b in (claims(visitor).get("sessionGrants") or {})
+        tr.check(1421, "/login" in visitor.current_url and not granted,
+                 f"after registering: {visitor.current_url}, grant for B stored={granted}; d173a854 expects "
+                 "B's login page with no grant stored")
         fresh(visitor)
         url, msg = session_login(visitor, "B", email, B_PASSWORD)
         time.sleep(4)

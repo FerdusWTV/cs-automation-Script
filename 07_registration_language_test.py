@@ -274,9 +274,22 @@ def outcome(driver, timeout=SUBMIT_TIMEOUT):
         text = toast_text(driver)
         if text or flagged_fields(driver):
             time.sleep(0.5)  # let the error toast text and the field classes land together
+            # 11 Dec 2026: the portal now shows a success toast (any language) before or instead of
+            # the success screen; only an error toast or an outlined field is a rejection.
+            if success_toast(driver) and not flagged_fields(driver):
+                return "success", f"success toast: {toast_text(driver)!r}"
             return "rejected", toast_text(driver)
         time.sleep(0.25)
+    if success_toast(driver):
+        return "success", f"success toast: {toast_text(driver)!r}"
     return "timeout", toast_text(driver)
+
+
+def success_toast(driver):
+    """True when the SweetAlert toast carries the success icon (language-independent)."""
+    return bool(driver.execute_script(
+        "return Array.from(document.querySelectorAll('.swal2-container .swal2-icon.swal2-success'))"
+        ".some(e => getComputedStyle(e).display !== 'none');"))
 
 
 def register_all(driver, email):
