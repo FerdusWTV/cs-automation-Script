@@ -10,7 +10,7 @@
 | **Test type** | Code review + unit tests (R27/R28), then automated browser runs on dev (R29 `08_`, R30/R31 `10_`) |
 | **Reported by / date** | QA, 1 Dec 2026 |
 | **TestRail** | Project 2. Code review: **R27** (S7), **R28** (S8). Browser: **R29** (S8, `08_`), **R30** (S7), **R31** (S8, `10_`). Gap cases C1394–C1412 added 2 Dec: **R32** (S7), **R33** (S8). Full `10_` run incl. gap tests: **R34** (S7), **R35** (S8) |
-| **Jira** | 23 Bugs: **CONST-2345 – CONST-2366** plus **CONST-2332** (CONST-2350 cancelled: false positive), children of feature epic **[CONST-2308](https://mediafrontier.atlassian.net/browse/CONST-2308) Session Level Registration**; labels `qa-bug`, `session-level-registration`, `needs-browser-verification` (code-review findings) |
+| **Jira** | 10 Dec: +CONST-2454…2466 (round 5, below). 23 Bugs: **CONST-2345 – CONST-2366** plus **CONST-2332** (CONST-2350 cancelled: false positive), children of feature epic **[CONST-2308](https://mediafrontier.atlassian.net/browse/CONST-2308) Session Level Registration**; labels `qa-bug`, `session-level-registration`, `needs-browser-verification` (code-review findings) |
 
 **Confidence levels**
 - **Confirmed in source**: the failing code path was traced end to end and re-checked by hand.
@@ -57,7 +57,38 @@ All Jira titles in the epic start with `BE'` (backend) or `FE'` (frontend), matc
 | SP9 | [CONST-2364] Failed token refresh on session register/forgot/reset pages wipes the visitor id | Portal | Low | Low | **Browser-verified** on dev (R35, 2 Dec) | C1410 | [CONST-2364](https://mediafrontier.atlassian.net/browse/CONST-2364) |
 | SP10 | [CONST-2365] Session access page guard skips the IP-restriction and custom-event checks | Portal | Low | Low | Possible | C1411 | [CONST-2365](https://mediafrontier.atlassian.net/browse/CONST-2365) |
 | SA12 | [CONST-2366] Only the default language's session fields are loaded; a save can wipe the other languages' fields | Admin | High | High | Confirmed in source (re-checked 2 Dec) | C1359 | [CONST-2366](https://mediafrontier.atlassian.net/browse/CONST-2366) |
-| R6 | [CONST-2332] PASSWORD_ONLY session password is not required in the register form | Portal | Medium | Medium | Confirmed in source (filed 1 Dec, moved into the epic 2 Dec) | C1381 | [CONST-2332](https://mediafrontier.atlassian.net/browse/CONST-2332) |
+| R6 | [CONST-2332] PASSWORD_ONLY session password is not required in the register form | Portal | Medium | Medium | Confirmed in source (filed 1 Dec, moved into the epic 2 Dec) | C1381 | [CONST-2332](https://mediafrontier.atlassian.net/browse/CONST-2332) **Cancelled** 10 Dec (by design) |
+| SB1 | Session login types "No-registration single password" and "Password only" are refused by the backend (400) | Backend | High | High | **Browser-verified** on dev (7 Dec) | C1416, C1417, C1408, C1414 | by design (user, 8 Dec); not filed |
+| SB2 | Single-password registration accepts a wrong session password and creates the user | Backend | High | High | **Browser-verified** on dev (7 Dec) | C1421 | by design (user, 8 Dec); not filed |
+| SB3 | Email & password registration logs the visitor straight in; product wants a login after registration | Backend | Medium | Medium | **Fixed**, browser-verified 10 Dec | C1420 | fixed in the portal (d173a854: no token kept, login page next); C1420 passed R45 |
+| SP11 | Single-password registration works but shows "Something went wrong" | Portal | High | High | **Fixed**, browser-verified 10 Dec | C1421 | fixed (portal d173a854); C1421 passed R45, 10 Dec |
+| SP12 | [CONST-2454] "Log in instead" on the "already registered" message sends the visitor back to the register page | Portal | High | High | **Browser-verified** on dev (7 Dec) | C1419 | [CONST-2454](https://mediafrontier.atlassian.net/browse/CONST-2454) (same cause as NP3) |
+| SP13 | Session page loads twice when a visitor enters a session | Portal | Medium | Medium | **Browser-verified** on dev (7 Dec) | C1422 | pending |
+| SA13 | [CONST-2456] Session Invitees tab: no CSV upload, unstyled Download List / Send Invitations buttons, "undefined" in the downloaded list | Admin | Medium | Medium | **Browser-verified** on dev (7 Dec; CSV content from source) | C1413 | [CONST-2456](https://mediafrontier.atlassian.net/browse/CONST-2456) (buttons now styled; upload + 'undefined' remain) |
+| SA14 | Invite-only can be switched on for the two login-only password types | Admin | Low | Low | Confirmed in source (hidden while SB1 refuses those types) | C1414 | pending |
+
+### Round 5: 10 Dec 2026 (admin develop `442fb6be` PR #982, portal `d2479b31` PR #1111)
+
+Browser runs on dev: **R44** (S7) / **R45** (S8) full `10_`; **R46** (S7) / **R47** (S8) new tests 43–47; **R48** test_13/test_48. Code review of the whole feature (two independent reviewers, re-traced by hand): **R49** (S7) / **R50** (S8). Cases: `testrail_session_registration_updates_20261210.py` (C1521, C1522; C1420/C1421 updated) and `testrail_session_registration_round5_20261210.py` (C1523–C1532).
+
+| ID | Title | App | Severity | Priority | Confidence | TestRail | Jira |
+|---|---|---|---|---|---|---|---|
+| NP3 | [CONST-2454] With Login Required off the session login page bounces to register; after registering (and on "Log in instead") the visitor can never get in | Portal | High | High | **Browser-verified** (R47, R45) | C1521, C1419 | [CONST-2454](https://mediafrontier.atlassian.net/browse/CONST-2454) |
+| SB4 | [CONST-2455] Portal round trip wipes every session's registration/login flags (contract: rules stay stored) | Backend | High | High | **API-verified** on dev (test_48) | C1523, C1394 | [CONST-2455](https://mediafrontier.atlassian.net/browse/CONST-2455) |
+| NP2 | [CONST-2458] Admin field named "Password" shown in clear text and used as the account password | Portal | Medium | Medium | **Browser-verified** (R45) | C1504 | [CONST-2458](https://mediafrontier.atlassian.net/browse/CONST-2458) |
+| NA7 | [CONST-2457] Invite-only with no invitees: no "nobody will be able to join" advisory | Admin | Low | Low | **Browser-verified** (R46) | C1363 | [CONST-2457](https://mediafrontier.atlassian.net/browse/CONST-2457) |
+| AX1 | [CONST-2459] IP / email-domain restriction not editable at Each Session (Access Management disabled) | Admin | Medium | Medium | Confirmed in source | C1524 | [CONST-2459](https://mediafrontier.atlassian.net/browse/CONST-2459) |
+| AX2 | [CONST-2460] Access Level confirm dialogs don't warn what is turned off | Admin | Medium | Medium | Confirmed in source | C1525 | [CONST-2460](https://mediafrontier.atlassian.net/browse/CONST-2460) |
+| AX3 | [CONST-2461] Session invitee email "edit" can't work (PATCH finds by email) | Admin | Medium | Medium | Confirmed in source | C1526 | [CONST-2461](https://mediafrontier.atlassian.net/browse/CONST-2461) |
+| AX5 | [CONST-2462] Saved single-password session reopens with a red password error; password typed in clear text | Admin | Low | Low | Confirmed in source | C1527 | [CONST-2462](https://mediafrontier.atlassian.net/browse/CONST-2462) |
+| AX4 | [CONST-2463] Controls editable while rules load; Invitees follows the unsaved invite-only toggle (incl. AX6) | Admin | Low | Low | Confirmed in source | C1528 | [CONST-2463](https://mediafrontier.atlassian.net/browse/CONST-2463) |
+| AX9 | [CONST-2464] Session-level switch has no accessible name / saving state; session form links not keyboard-usable (incl. PX5) | Admin+Portal | Low | Low | Confirmed in source | C1529, C1530 | [CONST-2464](https://mediafrontier.atlassian.net/browse/CONST-2464) |
+| PX4 | [CONST-2465] Single gated session: "Back to sessions" / browser Back loop to the gate | Portal | Low | Low | Confirmed in source | C1531 | [CONST-2465](https://mediafrontier.atlassian.net/browse/CONST-2465) |
+| PX3 | [CONST-2466] Session sign-ins record no IP and no visit duration | Portal | Low | Low | Confirmed in source | C1532 | [CONST-2466](https://mediafrontier.atlassian.net/browse/CONST-2466) |
+
+**Retest results 10 Dec:** CONST-2366 (C1359), CONST-2348 (C1397), CONST-2349 (C1398) pass in the browser, so the fixes are verified. CONST-2349 is Done. The move to Done for 2366 and 2348 was blocked by a permission check and still needs doing. CONST-2345 passes only because of SB4 and stays open. CONST-2357 can't be exercised on dev (fields now come inline with the rules) and stays open. SP13 (C1422) still fails: the session GET runs twice on a direct open. SP11, SB3 and cc30b01f (C1522) are fixed.
+
+**Not filed (Possible, need a browser or backend check):** PX1 expired token sent to session register/login, so the visitor gets a new id; PX2 SSR cookies last 1 day vs 30 days on the client; AX7 removing the last field of a language drops the key; AX8 session tooltips copy portal "users will be deleted"; AX10 portal single-password POST not awaited and races the branding reload.
 
 **Totals:** 23 filed, **1 withdrawn** (SA10), **22 open**. 12 of the open ones are **browser-verified** on dev (7 on 1 Dec in R30/R31, 5 more on 2 Dec in R34/R35); the rest are confirmed in source.
 
@@ -537,3 +568,78 @@ New automated tests in `10_session_registration_test.py` (test_15 – test_30). 
 | 4 | IP-restricted Session portal | SP10 |
 | 5 | Session fields in a second language | SA12 |
 | 6 | Material and Modern themes for SP7 | SP7 |
+
+---
+
+# Round 3 (7 Dec 2026): tester notes and the registration matrix
+
+Source: `images/bug image.jpg` (tester notes) and `images/registration matrix.png`. Code: admin `develop` @ `4289f161`, portal `develop` @ `6f00198c` (unchanged since round 2). Browser runs on the suite's dev portal, `10_session_registration_test.py` test_31–test_39.
+
+Matrix rows to `authType`: Email only = `EMAIL_ONLY`; Email & Password = `EMAIL_AND_PASSWORD`; Single Password = `PASSWORD_ONLY`; No Reg Single Password = `PASSWORD_ONLY_WITHOUT_REGISTRATION`; Password only [new] = `OPEN_PORTAL_PASSWORD_ONLY`. "Invitee" rows = `invited: true`.
+
+| Tester note | Result | Defect |
+|---|---|---|
+| Invitee CSV upload → Download list / Send invite buttons (FE) | Confirmed | SA13 |
+| Session entry double load (FE+BE) | Confirmed: GET session ×2–3, webcast-layout ×2 | SP13 |
+| Login via email & pass → direct entry; need login after registration (BE) | Confirmed: registration returns a token and opens the session | SB3 |
+| Registration page password field → single pass shows bad error | Confirmed: success shows "Something went wrong"; wrong password is accepted | SP11, SB2 |
+| Login (email & pass) → sorry page (single password) | **Not reproduced**: email + password and email + session password logins both said "Login success!!" and opened the session. Needs the exact URL and steps | — |
+| Existing user shows wrong message | Confirmed: the message is right, but "Log in instead" loops back to register | SP12 |
+
+**Matrix check (7 Dec):** Email only, Email & Password, Single Password and both invitee rows behave as the matrix says (invite-only sessions open on the login page, C1418 passed). The last two rows can't be set at session level at all (SB1), so they could not be tested end to end. test_16 (C1408), which passed on 2 Dec, now fails for the same reason.
+
+## SB1 — Backend refuses the two login-only password types at session level
+- **Steps:** `PUT session_management/api/v1/session/{id}/access-rules` with `loginRequired: true` and `authType` `PASSWORD_ONLY_WITHOUT_REGISTRATION` or `OPEN_PORTAL_PASSWORD_ONLY`.
+- **Expected:** 200 (contract §2.2 lists both; the matrix has both rows; the admin offers both options).
+- **Actual:** 400 *"PASSWORD_ONLY_WITHOUT_REGISTRATION is not available for a session: use EMAIL_ONLY, EMAIL_AND_PASSWORD or PASSWORD_ONLY"* (same for OPEN_PORTAL_PASSWORD_ONLY). It worked on 2 Dec (R35, test_16 passed).
+- **Fix:** allow both types again, or, if the product dropped them, update the contract and remove the two options from the admin.
+
+## SB2 — Wrong session password still registers the visitor
+- **Steps:** session with Single Password (`PASSWORD_ONLY`), registration on. Register with a wrong session password.
+- **Expected:** 403 and no user created.
+- **Actual:** `POST atnd/api/v1/session/{id}/register` returns 200 and the user shows in `GET /session/{id}/users`.
+- **Fix:** check the password against the session password before creating the user.
+
+## SB3 — Email & password registration logs the visitor straight in
+- **Steps:** session with Registration + Login, Email & Password. Register.
+- **Expected (matrix, tester note):** registration only; then the visitor logs in.
+- **Actual:** the register response carries a token, so the portal opens the session at once (contract §3.5 says this on purpose).
+- **Fix:** product decision. If register should not grant access, stop returning a token for this type; the portal then sends the visitor to the login page.
+
+## SP11 — Single-password registration works but shows "Something went wrong"
+- **Steps:** session B (Single Password). Register with the right session password.
+- **Expected:** a success message, then the login page (or the session).
+- **Actual:** the API returns 200 and the user is created, but the page shows "Something went wrong, please try again" and stays on the register page. The password box is labelled just "Password*", not "Session password".
+- **Cause:** `components/Theme/Shared/AuthScope/useSessionAuthOutcome.js:40-47`. A 200 with no token is treated as an error; for this type the backend returns no token.
+- **Fix:** when the response has no token, show "Registration successful, please log in" and go to the session login page. Label the field "Session password".
+
+## SP12 — "Log in instead" sends the visitor back to the register page
+- **Steps:** register for session A (Email only). In a new browser, register again with the same email. Click "Log in instead".
+- **Expected:** the visitor can get back into the session.
+- **Actual:** the message "A user with this email address is already registered" is shown, but the button goes to `/login`, which sends the visitor straight back to `/register`. A returning visitor can't get in.
+- **Cause:** `useSessionAuthOutcome.js:64-71` always offers the button; `GetSessionAccessRule.js:41` sets `canLogin` false for Email-only sessions without Login, and `SessionAccess/index.js:69-74` redirects back.
+- **Fix:** allow login for Email-only sessions (the backend supports it, contract §2.2), or let a repeat registration grant access again; hide the button when login isn't possible.
+
+## SP13 — Session page loads twice on entry
+- **Steps:** register for session A, or open it with a grant. Watch the network.
+- **Expected:** one request for each session API.
+- **Actual:** `GET /session/{id}` ×2 after registering and ×3 on a direct open; `webcast-layout` ×2. The page visibly loads twice.
+- **Cause:** `pages/[portalID]/session/[sessionId].js:42-71` declares `ThemeMemo` inside the render, so each re-render of the page (home page and branding loading) mounts the whole session view again.
+- **Fix:** move the component out of the render function.
+
+## SA13 — Session Invitees tab: no CSV upload, unstyled buttons, "undefined" in the list
+- **Steps:** session C, Login + Invite only, one invitee. Open Registration Access › Invitees.
+- **Expected:** the same tools as the portal Invite page.
+- **Actual:**
+  - There is no CSV upload: invitees can only be added one at a time (`SR/SessionInvitees.js:16-17`).
+  - Download List and Send Invitations show as plain browser buttons. Their styles in `styles/components/inviteUser.scss` only apply under `.invite-user-root`.
+  - The downloaded list has "undefined" in the Password column (`InviteUserTable.js:93-95`; session users have no password field). This was found in the code; the file itself was not downloaded.
+- **Fix:** add the CSV dropzone to the session tab, using the session invitee API; apply the button styles there; leave the password empty.
+
+## SA14 — Invite-only can be switched on for the login-only password types
+- **Where:** `UserManagement/InviteOnly/InviteOnly.js:17-33`, `Login/Login.js:63-76`, `SR/helper.js:75-95`.
+- **Actual:** nothing stops an admin from saving Invite only together with "Single Password and Email (no registration)" or "Password only (no email)". The matrix says both are login only with no invitees. "Password only" has no email, so no invitee can ever match.
+- **Fix:** disable Invite only for these two types and reject the combination in `validateAccessRules`.
+- **Note:** this can't be checked in the browser while SB1 makes the backend refuse these types.
+
+**Code-review notes not filed (outside the tester notes):** opening the Invitees tab marks the session form as unsaved, because `invitees` sits in the compared slice (`useSessionAccessRules.js:52-55`); the "invitations sent" toast is shown for mail that is only queued; the session password input is `type='text'`.

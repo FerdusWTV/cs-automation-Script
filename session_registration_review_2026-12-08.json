@@ -1,0 +1,281 @@
+{
+ "meta": {
+  "date": "2026-12-08",
+  "admin_ref": "wtv.sharestudio2.0 origin/develop 847c9532 (PR #981, 5de45d6e) vs 4289f161",
+  "portal_ref": "wtv.sharestudio-portal origin/develop b114fd28 (PR #1109: 329d5d54 990e098c 6fd23836 10264e53 3a3b4847 c44c1b0c 589461c1) vs 6f00198c",
+  "contract": "wtv.sharestudio2.0/docs/session-level-registration-backend-contract.md",
+  "method": "Code review of the new fixes (two independent reviewers, key findings re-traced by hand), then browser runs on dev",
+  "jira_epic": "CONST-2308"
+ },
+ "old": {
+  "SA1": {
+   "jira": "CONST-2345",
+   "verdict": "still present",
+   "evidence": "SR/Utils/helper.js:129-130, useSessionAccessRules.js:82 - sessionLevelRegistration still never read"
+  },
+  "SA2": {
+   "jira": "CONST-2346",
+   "verdict": "still present",
+   "evidence": "useSessionAccessRules.js:76 .catch(() => [])"
+  },
+  "SA5": {
+   "jira": "CONST-2347",
+   "verdict": "partly fixed",
+   "evidence": "misleading 'leave blank' hint removed; saving PASSWORD_ONLY with no password still succeeds (helper.js:89-90)"
+  },
+  "SA3": {
+   "jira": "CONST-2348",
+   "verdict": "partly fixed",
+   "evidence": "Registration section hidden at Each Session; useRegistrationLevel.js:67 still dispatches only registrationLevel (see NA1)"
+  },
+  "SA4": {
+   "jira": "CONST-2349",
+   "verdict": "partly fixed",
+   "evidence": "Registration Access save now reloads branding (UserManagement/Utils/helper.js:111-128); Access Management, Invite Attendees and Live Registration saves still don't"
+  },
+  "SA6": {
+   "jira": "CONST-2351",
+   "verdict": "still present",
+   "evidence": "useSessionAccessRules.js:132-138 DELETE"
+  },
+  "SA7": {
+   "jira": "CONST-2352",
+   "verdict": "still present",
+   "evidence": "useSessionAccessRules.js:53-56,102-112"
+  },
+  "SA8": {
+   "jira": "CONST-2353",
+   "verdict": "still present",
+   "evidence": "SR/index.js:150, :70"
+  },
+  "SA9": {
+   "jira": "CONST-2354",
+   "verdict": "still present",
+   "evidence": "CustomEvent/index.js:47"
+  },
+  "SA11": {
+   "jira": "CONST-2355",
+   "verdict": "still present",
+   "evidence": "SR/Utils/inviteeApi.js:134,143 unused"
+  },
+  "SA12": {
+   "jira": "CONST-2366",
+   "verdict": "still present",
+   "evidence": "useSessionAccessRules.js:76"
+  },
+  "SA13": {
+   "jira": null,
+   "verdict": "partly fixed",
+   "evidence": "buttons now styled (SessionInvitees.js:48 invite-user-root); no CSV upload; InviteUserTable.js:95 still writes ${item.password} -> 'undefined'"
+  },
+  "SA14": {
+   "jira": null,
+   "verdict": "fixed in UI",
+   "evidence": "InviteOnly.js forces EMAIL_ONLY; Login.js:166 hides the two no-registration types at session scope; no validation in SR helper"
+  },
+  "SP1": {
+   "jira": "CONST-2356",
+   "verdict": "still present",
+   "evidence": "custom/guards/CustomPageGuard.js:52,71"
+  },
+  "SP2": {
+   "jira": "CONST-2357",
+   "verdict": "still present",
+   "evidence": "useSessionAccess.js:104 new [] every render -> setSchema effect loop; not the ThemeMemo remount"
+  },
+  "SP3": {
+   "jira": "CONST-2358",
+   "verdict": "still present (possible)",
+   "evidence": "GetSessionAccessRule.js:32,37"
+  },
+  "SP4": {
+   "jira": "CONST-2359",
+   "verdict": "still present (possible)",
+   "evidence": "custom/apis/index.js:213"
+  },
+  "SP5": {
+   "jira": "CONST-2360",
+   "verdict": "still present",
+   "evidence": "custom/apis/index.js:213"
+  },
+  "SP6": {
+   "jira": "CONST-2361",
+   "verdict": "still present",
+   "evidence": "locales untouched"
+  },
+  "SP7": {
+   "jira": "CONST-2362",
+   "verdict": "still present",
+   "evidence": "ForgotPassword themes untouched"
+  },
+  "SP8": {
+   "jira": "CONST-2363",
+   "verdict": "still present",
+   "evidence": "useSessionAuthOutcome.js:57-71"
+  },
+  "SP9": {
+   "jira": "CONST-2364",
+   "verdict": "still present",
+   "evidence": "custom/apis/index.js:180"
+  },
+  "SP10": {
+   "jira": "CONST-2365",
+   "verdict": "still present (possible)",
+   "evidence": "SessionAccessPageGuard untouched"
+  },
+  "R6": {
+   "jira": "CONST-2332",
+   "verdict": "obsolete as written",
+   "evidence": "329d5d54/990e098c removed the synthesised password field; replaced by NP1"
+  },
+  "SP11": {
+   "jira": null,
+   "verdict": "still present, wider",
+   "evidence": "useSessionAuthOutcome.js:40-47: 200 without token -> 'Something went wrong'"
+  },
+  "SP12": {
+   "jira": null,
+   "verdict": "still present",
+   "evidence": "useSessionAuthOutcome.js:68-69; SessionAccess/index.js:70"
+  },
+  "SP13": {
+   "jira": null,
+   "verdict": "fixed in source (c44c1b0c)",
+   "evidence": "pages/[portalID]/session/[sessionId].js:46-66; browser check"
+  },
+  "SB1": {
+   "jira": null,
+   "verdict": "backend, not affected",
+   "evidence": ""
+  },
+  "SB2": {
+   "jira": null,
+   "verdict": "backend, interacts with NP1",
+   "evidence": ""
+  },
+  "SB3": {
+   "jira": null,
+   "verdict": "backend, not affected",
+   "evidence": ""
+  }
+ },
+ "new": [
+  {
+   "id": "NA1",
+   "app": "Admin",
+   "severity": "High",
+   "confidence": "Confirmed in source",
+   "file_line": "components/UserManagement/Utils/useRegistrationLevel.js:67",
+   "title": "Switching back to Whole Portal shows Registration Required ON while the portal is open",
+   "steps": "Portal at Whole Portal with Registration+Login on -> Access Level 'Each Session' -> confirm -> 'Whole Portal' -> confirm (no reload).",
+   "expected": "Registration/Login show OFF (backend turned them off on the SESSION switch, contract §1) with the 'publicly accessible' warning.",
+   "actual": "Only registrationLevel is dispatched; userManagementForm keeps Registration ON; Save & Next silently turns it back on.",
+   "cause": "applyLevel dispatches setBrandingForm({registrationLevel}) only; branding is not reloaded.",
+   "fix": "Reload branding (BrandingCheckUpdateMode) after the level PUT. Also fixes the rest of SA3."
+  },
+  {
+   "id": "NA2",
+   "app": "Admin",
+   "severity": "Medium",
+   "confidence": "Confirmed in source",
+   "file_line": "components/Common/Layout.js:90,316-331; AccessManagement/index.js:42; InviteUser/index.js:33",
+   "title": "Invite Attendees and Access Management are disabled in the sidebar but open by URL at Each Session, and their Save can undo the level",
+   "steps": "Portal at Each Session. Open /{portalId}/access-management or /{portalId}/inviteuser directly. Save & Next.",
+   "expected": "Redirect to Registration Access, or a read-only page with a notice.",
+   "actual": "Full controls, no notice; the save sends stale portal rules.",
+   "cause": "Only the sidebar click is blocked; PortalSessionLevelNotice was deleted and isSessionLevel is unused.",
+   "fix": "Route guard or locked controls at session level; reload branding after these saves."
+  },
+  {
+   "id": "NA3",
+   "app": "Admin",
+   "severity": "Medium",
+   "confidence": "Confirmed in source",
+   "file_line": "components/UserManagement/index.js:94-102,141-172",
+   "title": "Live Registration tab ignores the access level and swallows save errors",
+   "steps": "Portal at Each Session. Registration Access > Live Registration. Toggle.",
+   "expected": "Tab hidden/disabled at Each Session; errors shown.",
+   "actual": "Toggle live; optimistic redux write, un-awaited PUT without catch.",
+   "cause": "No level check; no await/catch.",
+   "fix": "Hide or disable at Each Session; await the PUT; show the error; reload branding."
+  },
+  {
+   "id": "NA4",
+   "app": "Admin",
+   "severity": "Medium",
+   "confidence": "Confirmed in source",
+   "file_line": "components/UserManagement/Registration/Registration.js:77; Login/Login.js:~35",
+   "title": "Turning Registration or Login on always resets the login type to Email only",
+   "steps": "Portal or session with invite-only + 'Login via Email and Password' (Registration off). Turn Registration on. Save.",
+   "expected": "EMAIL_AND_PASSWORD (or PASSWORD_ONLY) kept; only a no-registration type is replaced.",
+   "actual": "authType silently becomes EMAIL_ONLY.",
+   "cause": "`turningOn ? {authType: EMAIL_ONLY}` without allowsRegistration() check.",
+   "fix": "`turningOn && !allowsRegistration(authType)` as InviteOnly.js does."
+  },
+  {
+   "id": "NA5",
+   "app": "Admin",
+   "severity": "Low",
+   "confidence": "Confirmed in source",
+   "file_line": "components/UserManagement/Login/Login.js:160-166",
+   "title": "Sessions no longer offer the No-registration single password and Password-only login types (contract §2.3 lists them)",
+   "steps": "Each Session portal > session > Registration Access > Login.",
+   "expected": "All five types per contract, or the contract updated.",
+   "actual": "Only Email only / Email and Password / Single Password.",
+   "cause": "Deliberate hide (matches backend 400, SB1).",
+   "fix": "Product decision with SB1: either re-enable (backend + admin) or update the contract and matrix."
+  },
+  {
+   "id": "NA6",
+   "app": "Admin",
+   "severity": "Low",
+   "confidence": "Confirmed in source",
+   "file_line": "components/UserManagement/index.js:107-113",
+   "title": "'Your portal will be publicly accessible' warning shows at Each Session",
+   "steps": "Portal at Each Session. Reload Registration Access.",
+   "expected": "No portal-public warning (sessions are gated).",
+   "actual": "Warning shown above the hidden registration section.",
+   "cause": "Not gated on isSessionLevel.",
+   "fix": "Hide at Each Session."
+  },
+  {
+   "id": "NA7",
+   "app": "Admin",
+   "severity": "Low",
+   "confidence": "Confirmed in source",
+   "file_line": "components/Session/WebcastManagement/CustomEvent/SessionRegistration/index.js (getAccessAdvisory removed)",
+   "title": "Session invite-only with no invitees saves with no advisory",
+   "steps": "Session > Registration Access: invite-only on, no invitees. Save.",
+   "expected": "Advisory 'nobody will be able to join' (C1363).",
+   "actual": "No hint.",
+   "cause": "getAccessAdvisory no longer rendered.",
+   "fix": "Render the advisory again."
+  },
+  {
+   "id": "NP1",
+   "app": "Portal",
+   "severity": "High",
+   "confidence": "Confirmed in source",
+   "file_line": "components/Theme/Shared/AuthScope/useRegistrationScope.js:47,93,136; custom/functions/GetSessionAccessRule.js:56-69",
+   "title": "Single Password (PASSWORD_ONLY) session registration never asks for or sends the session password",
+   "steps": "Session at Session level, Registration on, 'Login via Single Password'. Open /{portal}/session/{id}/register.",
+   "expected": "Contract §2.2 row PASSWORD_ONLY: register body `email`, `password` = session password. The form asks for it.",
+   "actual": "Form shows names, email and custom fields only; body has no password. With SB2 the backend registers anyone; once SB2 is fixed every registration fails.",
+   "cause": "990e098c read PASSWORD_ONLY as login-only. The 'admin adds a password field' escape hatch is impossible: the admin builder offers text/number/select/conditional-select only.",
+   "fix": "Restore a required, masked 'Session password' field for PASSWORD_ONLY only (keep it off EMAIL_AND_PASSWORD)."
+  },
+  {
+   "id": "NP2",
+   "app": "Portal",
+   "severity": "Low",
+   "confidence": "Possible",
+   "file_line": "components/Theme/Shared/AuthScope/useRegistrationScope.js:108,118,136",
+   "title": "An admin text field named 'password' is sent as the account password, in clear text",
+   "steps": "Session form with a text field whose inputName is 'password'. Register on EMAIL_ONLY / EMAIL_AND_PASSWORD.",
+   "expected": "Treated as a normal optional field, or masked.",
+   "actual": "Unmasked input; value sent as body.password.",
+   "cause": "Reserved-name mapping no longer limited.",
+   "fix": "Map to body.password only for PASSWORD_ONLY; reserve the name in the admin."
+  }
+ ]
+}
