@@ -76,11 +76,11 @@ Epic **[CONST-2308](https://mediafrontier.atlassian.net/browse/CONST-2308)**. Th
    - **Kept open, though the test passes:** CONST-2345. Its test passes only because of CONST-2455.
    - **Never automated:** C1376 and C1389–C1392 (languages, themes, domain rules); they need a second language and the other themes on the dev portal.
 6. **Documents not updated this round:** `SESSION_REGISTRATION_TESTING.md` and `SESSION_REGISTRATION_JIRA_AUDIT.md`.
-7. **Nothing is committed.** All the changes are local in PyTestBasics.
+7. **Committed on 11 Dec** to branch `fix/org-search-and-branding` (not pushed): `1ccef60` portal-level registration retest plus the shared Access Level helpers, and `608523e` session registration rounds 3–5. The Speakers and Agenda files are still uncommitted.
 
 ---
 
-## 3. Files changed today (uncommitted)
+## 3. Files changed today (committed in 608523e)
 
 - `10_session_registration_test.py`: tests 43–48 new; tests 13, 35 and 36 updated.
 - `testrail_session_registration_updates_20261210.py`: C1521 and C1522 created; C1420 and C1421 updated.
