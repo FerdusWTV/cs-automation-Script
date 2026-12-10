@@ -46,9 +46,29 @@ def block(label):
 
 
 REG_BLOCK = block("Registration Required?")
-LEVEL_BLOCK = block("Portal-level registration")
-SESSION_LEVEL_BLOCK = block("Session-level registration")
-SESSION_LEVEL_NOTICE = "//div[contains(@class,'ant-alert')][contains(normalize-space(),'currently registers visitors per session')]"
+# Since admin PR #981 (8 Dec 2026) the portal level is an "Access Level" radio pair
+# (Whole Portal / Each Session), not a switch. At Each Session the Registration
+# section is hidden and the button reads "Next" instead of "Save & Next".
+ACCESS_LEVEL = ("//div[contains(@class,'registration-required-section')]"
+                "[./label[normalize-space()='Access Level']]")
+LEVEL_LABELS = {"PORTAL": "Whole Portal", "SESSION": "Each Session"}
+LEVEL_HINTS = {
+    "PORTAL": ("Visitors must register or log in before they can reach any portal content, "
+               "as set by the registration and login configuration below."),
+    "SESSION": ("Visitors can reach the portal freely. To enter a session they must register or log in, "
+                "as set by that session's own registration and login configuration."),
+}
+LEVEL_DIALOG = {
+    "SESSION": "Switch this portal to session-level configuration?",
+    "PORTAL": "Switch this portal back to portal-level configuration?",
+}
+SESSION_LEVEL_BLOCK = block("Session-level Configuration")
+NEXT = "//button[contains(@class,'custom-save-btn')][normalize-space()='Next']"
+
+
+def level_radio(level):
+    return (f"{ACCESS_LEVEL}//label[contains(@class,'ant-radio-wrapper')]"
+            f"[contains(normalize-space(),'{LEVEL_LABELS[level]}')]")
 
 BUILDER = f"{REG_BLOCK}//div[contains(@class,'registration-more-required-fields-inner')]"
 ADD_FIELD = f"{REG_BLOCK}//div[contains(@class,'add-another-button')]"
@@ -135,6 +155,30 @@ def _switch_input(driver, block_xpath):
 
 def is_on(driver, block_xpath):
     return _switch_input(driver, block_xpath).is_selected()
+
+
+# ----------------------------------------------------------------- access level radio
+
+def selected_level(driver):
+    """'PORTAL' / 'SESSION' as the Access Level radio shows it, or None when absent."""
+    for level in ("PORTAL", "SESSION"):
+        el = driver.find_elements(By.XPATH, level_radio(level))
+        if el and "ant-radio-wrapper-checked" in (el[0].get_attribute("class") or ""):
+            return level
+    return None
+
+
+def level_hint(driver, level):
+    el = driver.find_elements(By.XPATH, f"{level_radio(level)}//span[contains(@class,'access-level-option-hint')]")
+    return el[0].text.strip() if el else None
+
+
+def click_level(driver, level):
+    """Click the Access Level radio for `level` (opens the confirm unless it is already selected)."""
+    radio = driver.find_element(By.XPATH, f"{level_radio(level)}//input[@type='radio']")
+    ui.scroll_into_view(driver, radio)
+    driver.execute_script("arguments[0].click();", radio)
+    time.sleep(0.6)
 
 
 def click_switch(driver, block_xpath):
@@ -348,8 +392,9 @@ def confirm_dialog(driver, timeout=10):
         vl.wait(driver, timeout).until(lambda d: vl.visible(d.find_elements(By.XPATH, CONFIRM_TITLE)) or False)
     except TimeoutException:
         return None
+    body = driver.find_elements(By.XPATH, CONFIRM_BODY)   # the level dialog is title-only since PR #981
     return (driver.find_element(By.XPATH, CONFIRM_TITLE).text.strip(),
-            driver.find_element(By.XPATH, CONFIRM_BODY).text.strip())
+            body[0].text.strip() if body else "")
 
 
 def confirm_buttons(driver):

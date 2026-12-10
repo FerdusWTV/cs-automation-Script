@@ -76,6 +76,10 @@ def make_driver():
     for arg in ("--window-size=1920,1080", "--disable-gpu", "--no-sandbox",
                 "--disable-dev-shm-usage", "--disable-extensions", "--remote-allow-origins=*"):
         options.add_argument(arg)
+    # PAGE_LOAD=eager: stop waiting for every static chunk when dev is slow (8 Dec 2026:
+    # chunks took 4-15 s and driver.get hit the 120 s client timeout). Waits are explicit.
+    if os.getenv("PAGE_LOAD"):
+        options.page_load_strategy = os.getenv("PAGE_LOAD")
     driver_path = os.getenv("DRIVER")
     drv = (webdriver.Chrome(service=Service(driver_path), options=options)
            if driver_path and os.path.exists(driver_path) else webdriver.Chrome(options=options))

@@ -19,6 +19,8 @@ multi-language portal). Line numbers are for `4289f161`.
 
 All file paths are relative to `wtv.sharestudio2.0/`.
 
+> **Retest 8 Dec 2026** (admin develop `847c9532`, PR #981): A1–A11 and A13–A20 are still present in source. PR #981 changed only the login-type pairing and the CSS class order in `Registration.js`, and left the Live Registration, BrandingCheckUpdateMode and password-only helper code alone. A9 is now filed as part of **CONST-2453**. New portal-level findings after PR #981 (the Access Level radio) are in `REGISTRATION_ACCESS_LEVEL_DEFECTS.md` (RL1–RL5; TestRail R43).
+
 ## Summary
 
 | # | Defect | Area | Status | Severity | Cases |

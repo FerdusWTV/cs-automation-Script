@@ -280,6 +280,17 @@ pytest -v -s portal_test.py --base-url=http://localhost:3000
 # Owns the dev portal "Automated Session Reg Portal"; see SESSION_REGISTRATION_TESTING.md
 ..\venv\Scripts\pytest -v -s 10_session_registration_test.py --env=dev
 
+# Portal-level (normal) registration, dev only. See REGISTRATION_ACCESS_LEVEL_DEFECTS.md
+# Attendee form (S8) on the approval portal 68dbad0d...; the session tests (test_2x) are deselected
+REG_PORTAL_URL=https://connectstudio-portal-dev.world-television.com/68dbad0dd54a6a17a379995d \
+REG_LANGUAGES=en REG_EMAIL='qa-reg-{id}@example.com' \
+  ..\venv\Scripts\pytest -v -s 08_registration_test.py --env=dev -k "not test_2"
+# Admin Registration Access (S7); builds and deletes its own portals.
+# PAGE_LOAD=eager stops Chrome waiting for every static chunk when dev is slow.
+PAGE_LOAD=eager ..\venv\Scripts\pytest -v -s 09_admin_registration_test.py --env=dev
+# Rewrite/add the Access Level cases after admin PR #981 (re-runnable)
+python testrail_registration_access_level_cases.py --dry-run
+
 # Add the session-registration TestRail cases (re-runnable; skips existing titles)
 python testrail_session_registration_cases.py --dry-run
 python testrail_session_registration_cases.py

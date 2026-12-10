@@ -6,6 +6,7 @@ created by testrail_registration_cases.py.
   Portal level  (/<lang>/<portalID>/registration)   needs REG_PORTAL_URL
       Registration › Functional / UI                 C262 C263 C264 C265 C270 C272 C280
       Registration › Field Validation & Payload      C1364-C1369, C1373
+      Registration › Functional (caret, PR #1109)    C1499 C1500   (test_12, test_13)
   Session level (/<lang>/<portalID>/session/<id>/register)   needs SESSION_REG_URL
       Registration › Session-Level Registration      C1375 C1377 C1378 C1379 C1382
                                                      C1386 C1387 C1388
@@ -350,6 +351,58 @@ def test_11_already_registered_email(driver, portal):
         rf.fail(driver, f"registering {email} a second time succeeded ({detail})")
     if not detail:
         rf.fail(driver, "second registration was refused without any message")
+
+
+# ---- caret stays in the field while typing (portal PR #1109, 6fd23836 / 10264e53) ----
+
+_CARET_PROBE = ("return [document.activeElement === window.__caretEl, document.contains(window.__caretEl), "
+                "window.__caretEl && window.__caretEl.value]")
+
+
+def _caret_steps(driver, el):
+    """Type, keep typing, empty with backspace, type again; record whether the SAME input
+    keeps focus after each key (a remount replaces the node and the caret leaves it)."""
+    from selenium.webdriver.common.keys import Keys
+    el.click()
+    driver.execute_script("window.__caretEl = arguments[0];", el)
+    problems = []
+    for label, keys in (("first character", "Q"), ("more characters", "ab"),
+                        ("backspace to empty", Keys.BACKSPACE * 3), ("type again", "Z")):
+        driver.switch_to.active_element.send_keys(keys)
+        time.sleep(0.6)
+        focused, attached, value = driver.execute_script(_CARET_PROBE)
+        if not (focused and attached):
+            problems.append(f"after {label}: focus left the input (same node focused={focused}, "
+                            f"still in page={attached})")
+    final = driver.execute_script("return document.activeElement && document.activeElement.value")
+    return problems, final
+
+
+@cases(1499)
+def test_12_caret_stays_in_registration_field(driver, portal):
+    """C1499: the first key and the emptying backspace used to remount the form (6fd23836)."""
+    open_portal_form(driver, portal)
+    box = rf.form(driver).find_element(By.CSS_SELECTOR, "input[name='firstName']")
+    problems, final = _caret_steps(driver, box)
+    print(f"   caret problems: {problems}; final value {final!r}")
+    if problems or final != "Z":
+        rf.fail(driver, f"registration field lost the caret: {problems}; final value {final!r} (expected 'Z')")
+
+
+@cases(1500)
+def test_13_caret_stays_in_login_email(driver, portal):
+    """C1500: the auth pages no longer remount their theme on every render (10264e53)."""
+    driver.get(f"{portal['origin']}/{portal['lang']}{portal['path']}/login")
+    try:
+        box = WebDriverWait(driver, 60).until(
+            lambda d: next((e for e in d.find_elements(By.CSS_SELECTOR, "form input[name='email'], form input[type='email']")
+                            if e.is_displayed()), None))
+    except Exception:
+        pytest.skip(f"Blocked: no login email field on {driver.current_url}")
+    problems, final = _caret_steps(driver, box)
+    print(f"   login caret problems: {problems}; final value {final!r}")
+    if problems or final != "Z":
+        rf.fail(driver, f"login email field lost the caret: {problems}; final value {final!r} (expected 'Z')")
 
 
 # ======================= SESSION LEVEL =======================

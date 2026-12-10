@@ -1,0 +1,86 @@
+{
+ "meta": {
+  "date": "2026-12-08",
+  "scope": "Portal-level (normal) registration only; session-level is handled by another session (session_registration_review_2026-12-08.json)",
+  "admin_ref": "wtv.sharestudio2.0 origin/develop 847c9532 (PR #981, 5de45d6e) vs 4289f161",
+  "portal_ref": "wtv.sharestudio-portal origin/develop b114fd28 (PR #1109) vs 6f00198c; portal-level changes: 6fd23836 (caret, 3 Registration themes), 10264e53 (auth pages no longer remount)",
+  "jira_parent": "CONST-2060 (2026 QA Admin Bugs); portal-side CONST-2335",
+  "testrail_cases": {
+   "updated": "C1285, C1322-C1331",
+   "new": "C1490-C1498 (S7), C1499-C1500 (S8)",
+   "script": "testrail_registration_access_level_cases.py"
+  },
+  "by_design_user_decision_2026-12-08": "No password on session registration (NP1/SB2) and no no-registration login types on sessions (SB1/NA5): session-level, not filed"
+ },
+ "old": {
+  "A1-A8": "still present: Registration.js builder logic unchanged in PR #981 (only class order + authType pairing)",
+  "A9": "still present: UserManagement/index.js live toggle optimistic, un-awaited PUT, no catch (see RL5)",
+  "A10-A11": "still present: LiveRegistrationTable.js untouched",
+  "A13": "still present: UserManagement/Utils/helper.js:83 requestApi.post(...) not awaited",
+  "A14": "still present: custom/functions/BrandingCheckUpdateMode.js:137",
+  "A15-A20 (CONST-2337..2342)": "still present: builder untouched",
+  "R1 (CONST-1889)": "still present: portal validation untouched",
+  "R2 (CONST-2329)": "still present",
+  "R3 (CONST-1878)": "still present",
+  "R4 (CONST-2330)": "still present",
+  "R5 (CONST-2331)": "still present",
+  "R7 (CONST-2333)": "still present (no functional impact; backend normalises)",
+  "caret / remount": "fixed by 6fd23836 + 10264e53; browser-verified 8 Dec (C1499, C1500 pass on 68dbad0d)"
+ },
+ "new": [
+  {
+   "id": "RL1",
+   "jira": "CONST-2348 (same cause, reverse direction; not filed separately)",
+   "severity": "High",
+   "confidence": "Confirmed in source",
+   "file_line": "components/UserManagement/Utils/useRegistrationLevel.js:67",
+   "case": "C1490",
+   "title": "Switching back to Whole Portal shows Registration Required ON while the backend has it off; Save & Next re-enables it",
+   "cause": "applyLevel dispatches setBrandingForm({registrationLevel}) only; userManagementForm is not reloaded after the backend cascade",
+   "fix": "BrandingCheckUpdateMode(dispatch, ...) after the level PUT"
+  },
+  {
+   "id": "RL2",
+   "severity": "High",
+   "confidence": "Confirmed in source",
+   "case": "C1495",
+   "file_line": "components/UserManagement/Registration/Registration.js:77; Login/Login.js:35",
+   "title": "Turning Registration Required (or Login Required) on always resets the login type to Email only",
+   "steps": "Portal with Login 'Email and Password' saved; Registration off (Login off); switch Registration Required on; Save & Next.",
+   "expected": "Email and Password kept; only a no-registration type is replaced (as InviteOnly.js does).",
+   "actual": "authType silently becomes EMAIL_ONLY; the admin's tooltip says changing the type deletes registered users. Regression from PR #981 (before, the type was kept).",
+   "cause": "`turningOn ? {authType: EMAIL_ONLY} : {}` without allowsRegistration(authType)",
+   "fix": "`turningOn && !allowsRegistration(authType) ? {authType: EMAIL_ONLY} : {}` in both switches"
+  },
+  {
+   "id": "RL3",
+   "severity": "Medium",
+   "confidence": "Confirmed in source",
+   "case": "C1494",
+   "file_line": "components/Common/Layout.js:316-331; AccessManagement/index.js:42; InviteUser/index.js:33",
+   "title": "Invite Attendees and Access Management are only disabled in the sidebar; by URL they open with full controls at Each Session",
+   "cause": "Only the menu click is refused; PortalSessionLevelNotice was deleted and isSessionLevel is unused on both pages",
+   "fix": "Redirect to Registration Access (or read-only + notice) at Each Session; reload branding after their saves"
+  },
+  {
+   "id": "RL4",
+   "severity": "Low",
+   "confidence": "Confirmed in source",
+   "case": "C1491",
+   "file_line": "components/UserManagement/index.js:107-113",
+   "title": "'Your portal will be publicly accessible' warning is shown at Each Session",
+   "cause": "Warning not gated on isSessionLevel",
+   "fix": "Hide it at Each Session"
+  },
+  {
+   "id": "RL5",
+   "severity": "Medium",
+   "confidence": "Confirmed in source",
+   "case": "C1492",
+   "file_line": "components/UserManagement/index.js:94-102,141-172",
+   "title": "Live Registration tab stays usable at Each Session, and its toggle still has no error handling (A9)",
+   "cause": "No level check; optimistic redux write + un-awaited PUT without catch",
+   "fix": "Hide/disable at Each Session; await the PUT, show the error, reload branding"
+  }
+ ]
+}

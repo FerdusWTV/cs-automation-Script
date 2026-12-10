@@ -16,6 +16,12 @@ registrations for Live Registration, a multi-language portal, an embedded
 session, a 409 from a gated session) are left for manual runs and are not marked.
 Open defects found by this suite: ADMIN_REGISTRATION_DEFECTS.md.
 
+Since admin PR #981 (develop 847c9532, 8 Dec 2026) the level is an 'Access Level' radio
+(Whole Portal / Each Session). New tests: test_31-33 login-type pairing (C1495-C1498,
+CONST-2450), test_54 Each Session pages (C1491-C1494, CONST-2451/2452/2453), test_65 stale
+state after Each Session -> Whole Portal (C1490, CONST-2348). REGISTRATION_ACCESS_LEVEL_DEFECTS.md.
+Set PAGE_LOAD=eager when the dev admin is slow.
+
     ..\\venv\\Scripts\\pytest -v 09_admin_registration_test.py --env=dev ^
         --testrail-out=admin_registration_results.json ^
         --html=report_admin_registration.html --self-contained-html
@@ -88,6 +94,10 @@ def driver():
                 "--disable-dev-shm-usage", "--disable-extensions", "--remote-allow-origins=*"):
         options.add_argument(arg)
     options.set_capability("goog:loggingPrefs", {"performance": "ALL", "browser": "ALL"})
+    # PAGE_LOAD=eager: stop waiting for every static chunk when dev is slow (8 Dec 2026:
+    # chunks took 4-15 s and driver.get hit the 120 s client timeout). Waits are explicit.
+    if os.getenv("PAGE_LOAD"):
+        options.page_load_strategy = os.getenv("PAGE_LOAD")
     driver_path = os.getenv("DRIVER")
     if driver_path and os.path.exists(driver_path):
         drv = webdriver.Chrome(service=Service(driver_path), options=options)
@@ -259,13 +269,14 @@ def test_10_page_layout_and_defaults(driver, base_url, tr):
     tr.check(1284, selected and selected[0].text.strip() == "Registration", "Registration tab not selected")
     tr.check(1284, ui.exists(driver, rf.REG_BLOCK) and ui.exists(driver, rf.SAVE_NEXT), "registration block / Save & Next missing")
 
-    level = ui.exists(driver, rf.LEVEL_BLOCK)
-    tr.check(1285, level, "no 'Portal-level registration' block")
+    # Since admin PR #981 the level is an "Access Level" radio pair (Whole Portal / Each Session).
+    level = ui.exists(driver, rf.ACCESS_LEVEL)
+    tr.check(1285, level, "no 'Access Level' radio group")
     if level:
-        sub = driver.find_element(By.XPATH, f"{rf.LEVEL_BLOCK}//span[contains(@class,'sub-title')]").text.strip()
-        tr.check(1285, sub == ("On, visitors register and log in once for the whole portal. "
-                               "Off, each session carries its own registration."), f"subtitle {sub!r}")
-        tr.check(1285, rf.is_on(driver, rf.LEVEL_BLOCK), "a new portal is not at portal level")
+        for lv in ("PORTAL", "SESSION"):
+            hint = rf.level_hint(driver, lv)
+            tr.check(1285, hint == rf.LEVEL_HINTS[lv], f"{rf.LEVEL_LABELS[lv]} hint {hint!r}")
+        tr.check(1285, rf.selected_level(driver) == "PORTAL", "a new portal is not at Whole Portal")
 
     tr.check(1266, vl.visible(driver.find_elements(By.XPATH, rf.PUBLIC_WARNING)), "public-access warning not shown")
     tr.check(1268, not rf.is_on(driver, rf.REG_BLOCK), "Registration Required is on for a new portal")
@@ -584,6 +595,150 @@ def test_30_failed_save(driver, base_url, tr):
     tr.done()
 
 
+# ----------------------- LOGIN TYPE PAIRING (PR #981, 8 Dec 2026) --------
+#
+# Login Required and the login types live on Access Management, Invite-only on Invite
+# Attendees, Registration Required on Registration Access; all three write the same
+# portalAccessRules. Cases C1495-C1498 (testrail_registration_access_level_cases.py).
+
+LOGIN_SWITCH = "//div[contains(@class,'login-required-container')]//label[contains(@class,'switch')]/input"
+INVITE_SWITCH = "//div[contains(@class,'invited-users-required-section')]//label[contains(@class,'switch')]/input"
+SINGLE_PASSWORD = "//input[@placeholder='Single Password']"
+PAGE_SAVE = "//button[contains(@class,'custom-save-btn')]"
+LOGIN_TYPES = {
+    "EMAIL_ONLY": "Login via Email only",
+    "EMAIL_AND_PASSWORD": "Login via Email and Password",
+    "PASSWORD_ONLY_WITHOUT_REGISTRATION": "Login via Single Password and Email (no registration",
+    "OPEN_PORTAL_PASSWORD_ONLY": "Login via Password only (no email",
+}
+
+
+def _login_type_box(label):
+    return (f"//div[contains(@class,'firstname-checkbox')][.//span[contains(normalize-space(),'{label}')]]"
+            "//input[@type='checkbox']")
+
+
+def _open_page_marker(driver, base_url, page, marker):
+    _need_portal()
+    vl.block_urls(driver, [])
+    vl.dismiss_toast(driver)
+    driver.get(f"{base_url}/{STATE['portal_id']}/{page}")
+    vl.wait(driver, 90).until(EC.presence_of_element_located((By.XPATH, marker)))
+    time.sleep(4)   # branding hydrates after the shell renders
+
+
+def _access_mgmt(driver, base_url):
+    _open_page_marker(driver, base_url, "access-management", LOGIN_SWITCH)
+
+
+def _js_click_xpath(driver, xpath):
+    el = driver.find_element(By.XPATH, xpath)
+    ui.scroll_into_view(driver, el)
+    driver.execute_script("arguments[0].click();", el)
+    time.sleep(0.8)
+
+
+def _set_login(driver, on):
+    if driver.find_element(By.XPATH, LOGIN_SWITCH).is_selected() != on:
+        _js_click_xpath(driver, LOGIN_SWITCH)
+
+
+def _choose_login_type(driver, auth):
+    _js_click_xpath(driver, _login_type_box(LOGIN_TYPES[auth]))
+    pw = driver.find_elements(By.XPATH, SINGLE_PASSWORD)
+    if pw and vl.visible(pw) and len(pw[0].get_attribute("value") or "") < 4:
+        pw[0].send_keys("Auto1234")
+
+
+def _page_save(driver):
+    """Save & Next on Access Management / Invite Attendees; returns the saved portalAccessRules."""
+    vl.reset_network_log(driver)
+    _js_click_xpath(driver, PAGE_SAVE)
+    rf.wait_requests(driver, f"/branding/{STATE['portal_id']}", "PUT")
+    time.sleep(3)
+    return _rules(driver)
+
+
+@pytest.mark.testrail(1495)
+def test_31_registration_on_keeps_identity_login_type(driver, base_url, tr):
+    """RL2 / NA4: turning Registration Required on must not silently swap Email and Password for Email only."""
+    _access_mgmt(driver, base_url)
+    _set_login(driver, True)
+    _choose_login_type(driver, "EMAIL_AND_PASSWORD")
+    rules = _page_save(driver)
+    assert rules.get("authType") == "EMAIL_AND_PASSWORD", f"precondition: Email and Password not saved ({rules})"
+    _open(driver, base_url)
+    rf.set_registration(driver, False)
+    payload, _ = _save_next(driver)
+    rules = _rules(driver)
+    assert rules.get("authType") == "EMAIL_AND_PASSWORD", f"precondition: type changed when switching off ({rules})"
+    _open(driver, base_url)
+    rf.set_registration(driver, True)
+    payload, toast = _save_next(driver)
+    sent = ((payload or {}).get("portalAccessRules") or {}).get("authType")
+    print(f"   Registration off -> on: authType sent {sent!r}, saved {_rules(driver).get('authType')!r}")
+    tr.check(1495, sent == "EMAIL_AND_PASSWORD",
+             f"RL2: turning Registration Required on changed the saved login type to {sent!r} "
+             "(was EMAIL_AND_PASSWORD); the admin's tooltip says a type change deletes registered users")
+    tr.done()
+
+
+@pytest.mark.testrail(1496, 1497)
+def test_32_no_registration_types_pairing(driver, base_url, tr):
+    _access_mgmt(driver, base_url)
+    _set_login(driver, True)
+    for auth in ("PASSWORD_ONLY_WITHOUT_REGISTRATION", "OPEN_PORTAL_PASSWORD_ONLY"):
+        _access_mgmt(driver, base_url)
+        _set_login(driver, True)
+        _choose_login_type(driver, auth)
+        rules = _page_save(driver)
+        print(f"   {auth}: saved {rules}")
+        tr.check(1496, rules.get("authType") == auth and rules.get("loginRequired") and not rules.get("registrationRequired"),
+                 f"{auth}: saved {rules}; expected login on, registration off")
+    # C1497: Login Required can be switched off from a no-registration type
+    _access_mgmt(driver, base_url)
+    _set_login(driver, False)
+    time.sleep(1)
+    off = not driver.find_element(By.XPATH, LOGIN_SWITCH).is_selected()
+    tr.check(1497, off, "Login Required switched itself back on from 'Password only (no email)'")
+    _set_login(driver, True)
+    _choose_login_type(driver, "EMAIL_ONLY")
+    rules = _page_save(driver)
+    tr.check(1496, rules.get("authType") == "EMAIL_ONLY" and rules.get("registrationRequired"),
+             f"Email only did not switch registration back on: {rules}")
+    tr.done()
+
+
+@pytest.mark.testrail(1498)
+def test_33_invite_only_replaces_no_registration_type(driver, base_url, tr):
+    _access_mgmt(driver, base_url)
+    _set_login(driver, True)
+    _choose_login_type(driver, "OPEN_PORTAL_PASSWORD_ONLY")
+    assert _page_save(driver).get("authType") == "OPEN_PORTAL_PASSWORD_ONLY", "precondition: type not saved"
+    try:
+        _open_page_marker(driver, base_url, "inviteuser", INVITE_SWITCH)
+        if not driver.find_element(By.XPATH, INVITE_SWITCH).is_selected():
+            _js_click_xpath(driver, INVITE_SWITCH)
+        rules = _page_save(driver)
+        print(f"   invite-only on: saved {rules}")
+        tr.check(1498, rules.get("invited") and rules.get("authType") == "EMAIL_ONLY",
+                 f"invite-only with 'Password only' saved {rules}; expected authType EMAIL_ONLY")
+        _access_mgmt(driver, base_url)
+        shown = [a for a, label in LOGIN_TYPES.items() if driver.find_elements(By.XPATH, _login_type_box(label))]
+        tr.check(1498, "PASSWORD_ONLY_WITHOUT_REGISTRATION" not in shown and "OPEN_PORTAL_PASSWORD_ONLY" not in shown,
+                 f"no-registration types offered under invite-only: {shown}")
+    finally:
+        _open_page_marker(driver, base_url, "inviteuser", INVITE_SWITCH)
+        if driver.find_element(By.XPATH, INVITE_SWITCH).is_selected():
+            _js_click_xpath(driver, INVITE_SWITCH)
+            _page_save(driver)
+        _open(driver, base_url)
+        if not rf.is_on(driver, rf.REG_BLOCK):
+            rf.set_registration(driver, True)
+            _save_next(driver)
+    tr.done()
+
+
 # ----------------------- LIVE REGISTRATION ----------------
 
 def _live_tab(driver, base_url):
@@ -680,17 +835,16 @@ def test_44_live_registration_off(driver, base_url, tr):
 def test_50_level_switch_dialog_and_cancel(driver, base_url, tr):
     _open(driver, base_url)
     vl.reset_network_log(driver)
-    rf.click_switch(driver, rf.LEVEL_BLOCK)
+    rf.click_level(driver, "SESSION")
     dialog = rf.confirm_dialog(driver)
     tr.check(1322, dialog is not None, "no confirmation dialog")
     if dialog:
         title, body = dialog
-        tr.check(1322, title == "Switch this portal to session-level registration?", f"title {title!r}")
-        for word in ("Portal registration and login", "live registration", "SSO", "session tracking", "custom event"):
-            tr.check(1322, word in body, f"dialog body does not mention {word!r}")
+        # PR #981: the dialog is the title alone; the radio hints state the consequences.
+        tr.check(1322, title == rf.LEVEL_DIALOG["SESSION"], f"title {title!r}")
         tr.check(1322, set(rf.confirm_buttons(driver)) >= {"Switch to session level", "Cancel"}, f"buttons {rf.confirm_buttons(driver)}")
         rf.confirm_click(driver, "Cancel")
-    tr.check(1323, rf.is_on(driver, rf.LEVEL_BLOCK), "switch moved after Cancel")
+    tr.check(1323, rf.selected_level(driver) == "PORTAL", "radio moved after Cancel")
     tr.check(1323, not vl.requests(driver, "/registration-level", "PUT"), "a registration-level request was sent")
     tr.done()
 
@@ -701,14 +855,14 @@ def test_51_level_switch_failure(driver, base_url, tr):
     vl.block_urls(driver, ["*/registration-level"])
     try:
         vl.dismiss_toast(driver)
-        rf.click_switch(driver, rf.LEVEL_BLOCK)
+        rf.click_level(driver, "SESSION")
         rf.confirm_dialog(driver)
         rf.confirm_click(driver, "Switch to session level")
         toast = vl.wait_toast(driver, 10)
     finally:
         vl.block_urls(driver, [])
     tr.check(1329, toast and "per session" not in toast, f"toast {toast!r}")
-    tr.check(1329, rf.is_on(driver, rf.LEVEL_BLOCK), "switch shows session level after a failed save")
+    tr.check(1329, rf.selected_level(driver) == "PORTAL", "radio shows Each Session after a failed save")
     tr.check(1329, (_branding(driver).get("registrationLevel") or "PORTAL") == "PORTAL", "level changed on the server")
     tr.done()
 
@@ -721,7 +875,7 @@ def test_52_level_switch_in_flight_guard(driver, base_url, tr):
     vl.reset_network_log(driver)
     vl.throttle(driver, latency_ms=4000)
     try:
-        rf.click_switch(driver, rf.LEVEL_BLOCK)
+        rf.click_level(driver, "SESSION")
         rf.confirm_dialog(driver)
         rf.confirm_click(driver, "Switch to session level", wait_closed=False)
         time.sleep(1)
@@ -736,7 +890,7 @@ def test_52_level_switch_in_flight_guard(driver, base_url, tr):
     # Put the portal back at portal level for the next tests.
     if _branding(driver).get("registrationLevel") == "SESSION":
         _open(driver, base_url)
-        rf.click_switch(driver, rf.LEVEL_BLOCK)
+        rf.click_level(driver, "PORTAL")
         rf.confirm_dialog(driver)
         rf.confirm_click(driver, "Switch to portal level")
         time.sleep(4)
@@ -753,7 +907,7 @@ def test_53_switch_to_session_level(driver, base_url, tr):
     vl.reset_network_log(driver)
     vl.dismiss_toast(driver)
     rf.record_toasts(driver)
-    rf.click_switch(driver, rf.LEVEL_BLOCK)
+    rf.click_level(driver, "SESSION")
     rf.confirm_dialog(driver)
     rf.confirm_click(driver, "Switch to session level")
     toast = rf.wait_recorded_toast(driver)
@@ -761,16 +915,64 @@ def test_53_switch_to_session_level(driver, base_url, tr):
     body = rf.json_body(driver, puts[-1]) if puts else None
     tr.check(1324, body == {"registrationLevel": "SESSION"}, f"PUT body {body}")
     tr.check(1324, toast == "This portal now registers visitors per session", f"toast {toast!r}")
-    tr.check(1324, not rf.is_on(driver, rf.LEVEL_BLOCK), "switch still on")
-    tr.check(1325, vl.visible(driver.find_elements(By.XPATH, rf.SESSION_LEVEL_NOTICE)), "session-level notice not shown")
+    tr.check(1324, rf.selected_level(driver) == "SESSION", "radio not on Each Session")
+    # PR #981: at Each Session the portal Registration section is hidden and Save & Next reads "Next".
+    tr.check(1325, not ui.exists(driver, rf.REG_BLOCK), "portal Registration section still shown at Each Session")
+    tr.check(1325, ui.exists(driver, rf.NEXT) and not ui.exists(driver, rf.SAVE_NEXT), "button is not 'Next' at Each Session")
 
     _open(driver, base_url)
-    tr.check(1328, not rf.is_on(driver, rf.LEVEL_BLOCK), "level back on portal after reload")
-    tr.check(1328, vl.visible(driver.find_elements(By.XPATH, rf.SESSION_LEVEL_NOTICE)), "notice gone after reload")
+    tr.check(1328, rf.selected_level(driver) == "SESSION", "level back on Whole Portal after reload")
+    tr.check(1328, not ui.exists(driver, rf.REG_BLOCK), "portal Registration section back after reload")
     branding = _branding(driver)
     tr.check(1326, not (branding.get("portalAccessRules") or {}).get("registrationRequired"),
              "portal registrationRequired still true at session level")
     tr.check(1326, not branding.get("liveRegistration"), "liveRegistration still true at session level")
+    tr.done()
+
+
+SIDEBAR_DISABLED = "//div[contains(@class,'submenu-disabled')]"
+
+
+@pytest.mark.testrail(1493, 1491, 1494, 1492)
+def test_54_each_session_portal_pages(driver, base_url, tr):
+    """At Each Session (after test_53): sidebar entries disabled (C1493), no public-access
+    warning (RL4 / C1491), Invite Attendees and Access Management closed by URL (RL3 / C1494),
+    Live Registration tab (RL5 / C1492)."""
+    assert _branding(driver).get("registrationLevel") == "SESSION", "precondition: portal not at Each Session"
+    _open(driver, base_url)
+    disabled = driver.find_elements(By.XPATH, SIDEBAR_DISABLED)
+    print(f"   disabled sidebar entries: {len(disabled)}")
+    tr.check(1493, len(disabled) == 2, f"{len(disabled)} sidebar entries disabled (expected Invite Attendees + Access Management)")
+    url = driver.current_url
+    for el in disabled:
+        driver.execute_script("arguments[0].click();", el)
+        time.sleep(2)
+    tr.check(1493, driver.current_url == url, f"clicking a disabled entry navigated to {driver.current_url}")
+
+    tr.check(1491, not vl.visible(driver.find_elements(By.XPATH, rf.PUBLIC_WARNING)),
+             "RL4: 'your portal will be publicly accessible' shown at Each Session")
+
+    for page in ("access-management", "inviteuser"):
+        driver.get(f"{base_url}/{STATE['portal_id']}/{page}")
+        time.sleep(20)
+        landed = driver.current_url
+        body = driver.find_element(By.TAG_NAME, "body").text
+        notice = "each session" in body.lower() or "per session" in body.lower()
+        controls = bool(driver.find_elements(By.XPATH, PAGE_SAVE))
+        print(f"   direct /{page}: landed {landed}; session notice={notice}; Save & Next shown={controls}")
+        tr.check(1494, f"/{page}" not in landed or notice or not controls,
+                 f"RL3: /{page} opens with full controls and no notice at Each Session")
+
+    _open(driver, base_url)
+    live = driver.find_elements(By.XPATH, rf.tab("Live Registration"))
+    usable = bool(live) and live[0].get_attribute("aria-disabled") != "true"
+    if usable:
+        ui.js_click(driver, live[0])
+        time.sleep(3)
+        sw = driver.find_elements(By.XPATH, rf.LIVE_SWITCH)
+        usable = bool(sw) and sw[0].is_enabled()
+    print(f"   Live Registration usable at Each Session: {usable}")
+    tr.check(1492, not usable, "RL5: the Live Registration tab and switch are still offered at Each Session")
     tr.done()
 
 
@@ -858,9 +1060,9 @@ def test_63_switch_back_to_portal_level(driver, base_url, tr):
     vl.reset_network_log(driver)
     vl.dismiss_toast(driver)
     rf.record_toasts(driver)
-    rf.click_switch(driver, rf.LEVEL_BLOCK)
+    rf.click_level(driver, "PORTAL")
     dialog = rf.confirm_dialog(driver)
-    tr.check(1327, dialog and dialog[0] == "Switch this portal back to portal-level registration?", f"dialog {dialog}")
+    tr.check(1327, dialog and dialog[0] == rf.LEVEL_DIALOG["PORTAL"], f"dialog {dialog}")
     rf.confirm_click(driver, "Switch to portal level")
     toast = rf.wait_recorded_toast(driver)
     puts = vl.requests(driver, "/registration-level", "PUT")
@@ -868,8 +1070,8 @@ def test_63_switch_back_to_portal_level(driver, base_url, tr):
     tr.check(1327, body == {"registrationLevel": "PORTAL"}, f"PUT body {body}")
     tr.check(1327, toast == "This portal now registers visitors once for the whole portal",
              f"toast {toast!r} (all toasts: {rf.toasts(driver)})")
-    tr.check(1327, rf.is_on(driver, rf.LEVEL_BLOCK), "switch not back on")
-    tr.check(1327, not vl.visible(driver.find_elements(By.XPATH, rf.SESSION_LEVEL_NOTICE)), "notice still shown")
+    tr.check(1327, rf.selected_level(driver) == "PORTAL", "radio not back on Whole Portal")
+    tr.check(1327, ui.exists(driver, rf.REG_BLOCK), "portal Registration section not shown again")
     tr.done()
 
 
@@ -881,9 +1083,44 @@ def test_64_session_tab_at_portal_level(driver, tr):
     info = driver.find_elements(By.XPATH, "//div[contains(@class,'ant-alert')][contains(normalize-space(),'registers visitors once for the whole portal')]")
     tr.check(1352, vl.visible(info), "info box missing")
     tr.check(1352, ui.exists(driver, rf.SESSION_LEVEL_BLOCK) and not rf.is_on(driver, rf.SESSION_LEVEL_BLOCK),
-             "Session-level registration switch missing or on")
+             "Session-level Configuration switch missing or on")
     tr.check(1352, not ui.exists(driver, rf.REG_BLOCK) and not ui.exists(driver, rf.SESSION_SAVE),
              "registration settings / Save shown at portal level")
+    tr.done()
+
+
+@pytest.mark.testrail(1490)
+def test_65_back_to_whole_portal_shows_backend_state(driver, base_url, tr):
+    """RL1 / CONST-2348: Whole Portal -> Each Session -> Whole Portal without a reload must not
+    show (and re-save) the Registration Required the backend turned off."""
+    _open(driver, base_url)
+    if rf.selected_level(driver) != "PORTAL":
+        rf.click_level(driver, "PORTAL")
+        rf.confirm_click(driver, "Switch to portal level")
+        _open(driver, base_url)
+    if not rf.is_on(driver, rf.REG_BLOCK):
+        rf.set_registration(driver, True)
+        _save_next(driver)
+        _open(driver, base_url)
+    assert _rules(driver).get("registrationRequired"), "precondition: registration not saved on"
+    for level, ok in (("SESSION", "Switch to session level"), ("PORTAL", "Switch to portal level")):
+        rf.click_level(driver, level)
+        rf.confirm_dialog(driver)
+        rf.confirm_click(driver, ok)
+        time.sleep(4)
+    backend = bool(_rules(driver).get("registrationRequired"))
+    shown = ui.exists(driver, rf.REG_BLOCK) and rf.is_on(driver, rf.REG_BLOCK)
+    warning = vl.visible(driver.find_elements(By.XPATH, rf.PUBLIC_WARNING))
+    print(f"   after Each Session -> Whole Portal (no reload): backend registrationRequired={backend}; "
+          f"page shows ON={shown}; public warning={bool(warning)}")
+    tr.check(1490, shown == backend,
+             f"RL1: the backend has registrationRequired={backend}, the page shows Registration Required "
+             f"{'ON' if shown else 'OFF'} (stale redux after the level change)")
+    if shown and not backend:
+        payload, _ = _save_next(driver)
+        resent = ((payload or {}).get("portalAccessRules") or {}).get("registrationRequired")
+        print(f"   Save & Next then sends registrationRequired={resent}")
+        tr.check(1490, not resent, "RL1: Save & Next silently switched portal registration back on")
     tr.done()
 
 

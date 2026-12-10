@@ -18,15 +18,17 @@ New cases from this review are in sub-sections **Field Validation & Request Payl
 and **Session-Level Registration** (created by `testrail_registration_cases.py`).
 They are automated by `08_registration_test.py`.
 
-| # | Defect | Confidence | Severity | Scope | Jira |
+> **Retest 8 Dec 2026** (portal develop `b114fd28`, PR #1109): R1–R5 and R7 are still present. PR #1109 fixed only the caret/remount on the registration and login pages; C1499 and C1500 passed. Browser run **R42** (S8): R1 and R7 still fail (C265, C1364, C1365). R6 is session level: by design since 8 Dec (no password on session registration), handled with the session-registration docs. See `REGISTRATION_ACCESS_LEVEL_DEFECTS.md`.
+
+| # | Defect | Confidence | Severity | Scope | Jira · TestRail |
 |---|--------|-----------|----------|-------|------|
-| R1 | Core Email field has no format check, so invalid emails are submitted | **Browser-verified 1 Dec 2026 (TestRail R23/R24):** sent AND accepted by the backend, so accounts are created | High | All themes, portal + session | **CONST-1889** (already filed Jun 2025, still Todo) |
-| R2 | Switching a conditional-select option does not clear the other option's answers; they are sent anyway | Confirmed in source + resolver | Medium | All themes, portal + session | CONST-2329 |
-| R3 | Number fields reject numbers and accept letters (carried over, still open on develop) | Confirmed in source + yup; reproduced in browser in CONST-1878 | High | All themes, portal + session | **CONST-1878** (already filed Jun 2025, still Todo) |
-| R4 | Already-registered email shows "Registration failed!!" on non-English pages | Likely, depends on backend wording | Medium | Portal scope | CONST-2330 |
-| R5 | "Email domain not allowed for this portal" is never translated | Confirmed in source | Low | Portal scope | CONST-2331 |
+| R1 | [CONST-1889] Core Email field has no format check, so invalid emails are submitted | **Browser-verified 1 Dec 2026 (TestRail R23/R24):** sent AND accepted by the backend, so accounts are created. **Re-run 8 Dec (R42, portal @b114fd28): still sent with no field error; the backend now answers with the "Registration failed!!" toast** | High | All themes, portal + session | **CONST-1889** (already filed Jun 2025, still Todo) · C265, C1364 |
+| R2 | [CONST-2329] Switching a conditional-select option does not clear the other option's answers; they are sent anyway | Confirmed in source + resolver | Medium | All themes, portal + session | CONST-2329 · C270, C1366, C1367 |
+| R3 | [CONST-1878] Number fields reject numbers and accept letters (carried over, still open on develop) | Confirmed in source + yup; reproduced in browser in CONST-1878 | High | All themes, portal + session | **CONST-1878** (already filed Jun 2025, still Todo) · C271, C1368, C1369, C1370 |
+| R4 | [CONST-2330] Already-registered email shows "Registration failed!!" on non-English pages | Likely, depends on backend wording | Medium | Portal scope | CONST-2330 · C1371 |
+| R5 | [CONST-2331] "Email domain not allowed for this portal" is never translated | Confirmed in source | Low | Portal scope | CONST-2331 · C1372 |
 | R6 | Required session password (PASSWORD_ONLY) is not validated in the form | Confirmed in source + yup | Low–Medium | Session scope | CONST-2332 |
-| R7 | Portal registration does not trim the email (session registration does) | **Browser-verified 1 Dec 2026 (R24):** the client sends the spaces, but the backend normalises them, so there is no functional impact | Lowest (suggest closing) | Portal scope | CONST-2333 |
+| R7 | [CONST-2333] Portal registration does not trim the email (session registration does) | **Browser-verified 1 Dec 2026 (R24):** the client sends the spaces, but the backend normalises them, so there is no functional impact | Lowest (suggest closing) | Portal scope | CONST-2333 · C1365 |
 
 New tickets are children of epic CONST-2060 (2026 QA Admin Bugs) and labelled
 `needs-browser-verification`.
